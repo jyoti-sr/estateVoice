@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+  .content main { padding: 0; background: transparent; border: 0; box-shadow: none; }
+  .notifications { max-width: 560px; }
+  .notifications h1 { margin: 0 0 .35rem; font-size: 1.35rem; }
+  .notifications > p { margin: 0 0 .8rem; color: #58706f; font-size: .85rem; }
+  .notification { padding: .85rem; margin-bottom: .55rem; }
+  .notification p { margin: .3rem 0; font-size: .85rem; }
+  .notification small { color: #58706f; font-size: .75rem; }
+  .notification-link { font-size: .82rem; text-decoration: none; }
+</style>
+
+<section class="notifications">
+  <h1>Notifications</h1>
+  <p>Updates about community issues, private cases, connections, and messages.</p>
+
+  {% if notifications %}
+    <form class="notification-actions" method="post" action="{% url 'mark_user_notifications_read' %}">
+      {% csrf_token %}
+      <button>Mark all as read</button>
+    </form>
+
+    {% for notification in notifications %}
+      <article class="card notification {% if not notification.is_read %}private{% endif %}">
+        <strong>{{ notification.title }}</strong>
+        <p>{{ notification.message }}</p>
+        <small>{{ notification.created_at|timesince }} ago{% if not notification.is_read %} · New{% endif %}</small>
+
+        {% if notification.link %}
+          <p>
+            <a class="notification-link" href="{{ notification.link }}">
+              {% if notification.title == 'Community issue reported' %}
+                Open reported post
+              {% elif notification.title == 'New connection request' or notification.title == 'Estate join request' %}
+                Review request
+              {% elif notification.title == 'Connection accepted' %}
+                Send message
+              {% elif notification.title == 'New direct message' %}
+                Open message
+              {% else %}
+                Open notification
+              {% endif %}
+            </a>
+          </p>
+        {% endif %}
+      </article>
+    {% endfor %}
+  {% else %}
+    <p>No notifications yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

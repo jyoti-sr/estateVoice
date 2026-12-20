@@ -1,0 +1,7 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+  .content main{background:transparent;border:0;box-shadow:none;padding:0}.login-page{max-width:420px;margin:3rem auto}.login-head{margin-bottom:1rem}.login-head h1{margin:0 0 .3rem;font-size:1.75rem}.login-head p{margin:0;color:#58706f;font-size:.9rem}.login-card{padding:1.25rem}.login-card p{margin:.75rem 0}.login-card label{font-size:.87rem;font-weight:700}.login-card input{padding:.6rem}.login-card button{margin-top:.25rem}
+</style>
+<div class="login-page"><div class="login-head"><h1>Welcome back</h1><p>Log in to EstateVoice to view and manage estate issues.</p></div><form class="card login-card" method="post">{% csrf_token %}{{ form.as_p }}<button>Log in</button><p style="margin-bottom:0">New resident? <a href="{% url 'register' %}">Register yourself</a></p></form></div>
+{% endblock %}

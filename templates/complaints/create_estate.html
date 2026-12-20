@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>.content main{background:transparent;border:0;box-shadow:none;padding:0}.create-estate{max-width:460px}.create-estate h1{margin:0 0 .3rem;font-size:1.3rem}.create-estate p{font-size:.82rem;color:#58706f}.create-estate .card{padding:1rem}.create-estate label{font-size:.84rem}.create-estate input,.create-estate textarea{padding:.5rem}</style>
+<div class="create-estate"><h1>Create new estate</h1><p>Your existing portal role is kept when the estate is created.</p><form class="card" method="post">{% csrf_token %}{{ form.as_p }}<button>Create estate</button></form></div>
+{% endblock %}

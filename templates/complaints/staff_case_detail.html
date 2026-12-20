@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>.case-layout{display:grid;grid-template-columns:1fr 360px;gap:1rem}.case-layout h2{margin-top:0}.update{padding:.75rem 0;border-top:1px solid var(--line)}.update:first-of-type{border-top:0}@media(max-width:850px){.case-layout{grid-template-columns:1fr}}</style>
+<p><a href="{% url 'staff_dashboard' %}">← Back to dashboard</a></p>
+<div class="case-layout">
+  <section class="card private"><p class="status">{{ complaint.get_status_display }}</p><h1>{{ complaint.reference }} — {{ complaint.category }}</h1><p><strong>Resident:</strong> {{ complaint.raised_by.username }}</p><p><strong>Location:</strong> {{ complaint.location }}</p><p>{{ complaint.description }}</p><h2>Private conversation</h2>{% for update in complaint.updates.all %}<div class="update"><strong>{{ update.author.get_full_name|default:update.author.username }}</strong> · {{ update.created_at|date:'d M Y, H:i' }}<p>{{ update.message }}</p></div>{% empty %}<p>No updates yet.</p>{% endfor %}</section>
+  <aside class="card"><h2>Manage case</h2><form method="post">{% csrf_token %}{{ form.as_p }}<button>Save update</button></form></aside>
+</div>
+{% endblock %}

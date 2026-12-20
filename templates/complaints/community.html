@@ -1,0 +1,235 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+  body { background: #fff; }
+  .content { padding-top: 2rem; }
+  .content main { padding: 0; background: transparent; border: 0; box-shadow: none; }
+  .content .card { background: #fff; box-shadow: none; }
+  .page-heading { display: flex; align-items: flex-start; gap: 2rem; margin: 0 0 3rem; }
+  .community-heading { min-width: 0; margin: 3rem 0 0 0rem; }
+  .page-heading h1 { margin: 1rem 0 .25rem; font-size: 1.75rem; letter-spacing: -.04em; }
+  .page-heading p { margin: 0; color: #58706f; font-size: .92rem; }
+  .resident-banner { display: flex; align-items: center; gap: .45rem; width: 540px; margin-top: -1rem; margin-bottom: 1rem; padding: .55rem .65rem; background: #fff; border: 1px solid #d7e4e1; border-radius: 10px; transform: translateX(-360px); }
+  .resident-banner input { flex: 1; min-width: 0; margin: 0; padding: .48rem .6rem; font-size: .84rem; }
+  .resident-banner button { padding: .48rem .7rem; font-size: .82rem; }
+  .issue-filters { display: flex; flex-direction: row; gap: .45rem; margin-top: .85rem; padding: 0; color: inherit; background: transparent; }
+  .issue-filters a { padding: .35rem .65rem; color: #426260; font-size: .8rem; text-decoration: none; border: 1px solid #d7e4e1; border-radius: 20px; }
+  .issue-filters a.active { color: #fff; background: var(--teal); border-color: var(--teal); }
+  .feed { max-width: 560px; }
+  .feed .post { margin-bottom: 3.5rem; }
+  .post { padding: 0; overflow: hidden; scroll-margin-top: 1rem; }
+  .post-head { display: flex; align-items: center; gap: .55rem; padding: .75rem .85rem .4rem; }
+  .issue-menu { position: relative; }
+  .issue-menu summary { padding: .15rem .3rem; color: var(--teal-dark); cursor: pointer; list-style: none; }
+  .issue-menu summary::-webkit-details-marker { display: none; }
+  .issue-menu-options { position: absolute; z-index: 3; top: 1.5rem; right: 0; width: 82px; padding: .3rem; background: #fff; border: 1px solid #d7e4e1; border-radius: 7px; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+  .issue-menu-options a, .issue-menu-options button { display: block; width: 100%; padding: .35rem; color: var(--teal-dark); font-size: .75rem; text-align: left; text-decoration: none; background: transparent; }
+  .issue-menu-options form { margin: 0; }
+  .avatar { display: grid; width: 32px; height: 32px; color: #064c4a; font-size: .82rem; font-weight: 800; background: #dcefed; border-radius: 50%; place-items: center; }
+  .post-meta { flex: 1; color: #58706f; font-size: .74rem; }
+  .post-meta strong { display: block; color: #183637; font-size: .85rem; }
+  .post-body { padding: 0 .85rem .7rem; }
+  .post-body h2 { margin: .1rem 0 .25rem; font-size: 1rem; }
+  .post-image { display: block; width: min(100%, 260px); max-height: 180px; margin: .1rem .85rem .75rem; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; }
+  .post-stats { display: flex; justify-content: space-between; padding: .45rem .85rem; color: #58706f; font-size: .76rem; border-top: 1px solid var(--line); }
+  .post-stat-actions { display: flex; gap: .55rem; }
+  .share-feedback { margin-left: .4rem; color: var(--teal-dark); font-size: .72rem; }
+  .post-stats button, .post-actions button { padding: .38rem .15rem; color: var(--teal-dark); font-size: .78rem; background: transparent; }
+  .post-actions { display: grid; grid-template-columns: repeat(5, 1fr); gap: .15rem; padding: .3rem .4rem; border-top: 1px solid var(--line); }
+  .post-actions form { margin: 0; }
+  .post-actions button { width: 100%; }
+  .comments, .issue-tracker { display: none; padding: .65rem .85rem .75rem; font-size: .82rem; border-top: 1px solid var(--line); }
+  .comments.open, .issue-tracker.open { display: block; }
+  .comment { margin: .45rem 0; padding: .55rem .65rem; background: #f3f8f7; border: 1px solid #d7e4e1; border-radius: 9px; }
+  .comment-menu { position: relative; float: right; }
+  .comment-menu summary { cursor: pointer; list-style: none; }
+  .comment-menu summary::-webkit-details-marker { display: none; }
+  .comment-menu-options { position: absolute; z-index: 2; right: 0; width: 80px; padding: .3rem; background: #fff; border: 1px solid #d7e4e1; border-radius: 7px; }
+  .comment-menu-options form { margin: 0; }
+  .comment-menu-options button { width: 100%; color: var(--teal-dark); text-align: left; background: transparent; }
+  .comment-form { margin-top: .65rem; padding: .65rem; border: 1px solid #d7e4e1; border-radius: 9px; }
+  .comment-form textarea { min-height: 55px; margin: .1rem 0 .45rem; }
+  .track-event { padding: .45rem 0; border-top: 1px solid #e7efed; }
+  .track-event:first-child { padding-top: 0; border-top: 0; }
+  @media (max-width: 680px) { .page-heading { flex-direction: column; } .community-heading { margin-left: 0; } .resident-banner { width: 100%; transform: none; } }
+</style>
+
+<header class="page-heading">
+  <div class="community-heading">
+    <h1>Community issues</h1>
+    <p>Shared estate matters that all residents can follow.</p>
+    <nav class="issue-filters" aria-label="Filter community issues">
+      <a class="{% if selected_filter == 'all' %}active{% endif %}" href="?status=all">All issues</a>
+      <a class="{% if selected_filter == 'open' %}active{% endif %}" href="?status=open">Open</a>
+      <a class="{% if selected_filter == 'progress' %}active{% endif %}" href="?status=progress">In progress</a>
+      <a class="{% if selected_filter == 'closed' %}active{% endif %}" href="?status=closed">Closed</a>
+    </nav>
+  </div>
+  {% if user.is_authenticated and not is_management_user and not is_dgm_user %}
+    <form class="resident-banner" method="get" action="{% url 'resident_directory' %}">
+      <strong>Find resident</strong>
+      <input name="q" placeholder="Username">
+      <button>Search</button>
+    </form>
+  {% endif %}
+</header>
+
+<div class="feed">
+  {% if issues %}
+    {% for issue in issues %}
+      <article id="issue-{{ issue.pk }}" class="card post">
+        <header class="post-head">
+          <div class="avatar">
+            {% if issue.raised_by and is_management_user or issue.show_author and issue.raised_by %}{{ issue.raised_by.username|slice:':1'|upper }}{% else %}E{% endif %}
+          </div>
+          <div class="post-meta">
+            <strong>{% if issue.raised_by and is_management_user or issue.show_author and issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Estate resident{% endif %}</strong>
+            {{ issue.created_at|timesince }} ago · {{ issue.area }}
+          </div>
+          <span class="status">{{ issue.get_status_display }}</span>
+          {% if issue.raised_by_id == user.id %}
+            <details class="issue-menu">
+              <summary>•••</summary>
+              <div class="issue-menu-options">
+                <a href="{% url 'edit_community_issue' issue.pk %}">Edit</a>
+                <form method="post" action="{% url 'delete_community_issue' issue.pk %}" onsubmit="return confirm('Delete this community issue?');">
+                  {% csrf_token %}
+                  <button>Delete</button>
+                </form>
+              </div>
+            </details>
+          {% endif %}
+        </header>
+        <div class="post-body"><h2>{{ issue.title }}</h2><p>{{ issue.summary }}</p></div>
+        {% if issue.image %}<img class="post-image" src="{{ issue.image.url }}" alt="Image attached to {{ issue.title }}">{% endif %}
+        <div class="post-stats">
+          <span>👍 {{ issue.likes_count }}</span>
+          <div class="post-stat-actions">
+            <button type="button" data-comment-count="{{ issue.pk }}" data-comment-total="{{ issue.approved_comments_count }}" data-share-count="{{ issue.share_count }}" onclick="showPostPanel('{{ issue.pk }}', 'comments')">{{ issue.approved_comments_count }} comments · {{ issue.share_count }} shares</button>
+            <button type="button" onclick="showPostPanel('{{ issue.pk }}', 'reports')">{{ issue.reports.count }} report{{ issue.reports.count|pluralize }}</button>
+          </div>
+        </div>
+        {% if user.is_authenticated %}
+          <div class="post-actions">
+            <form method="post" action="{% url 'react_to_community_issue' issue.pk 'like' %}">{% csrf_token %}<button>👍 Like</button></form>
+            <button type="button" onclick="showPostPanel('{{ issue.pk }}', 'comments')">💬 Comment</button>
+            <button type="button" onclick="showPostPanel('{{ issue.pk }}', 'track')">⌁ Track issue</button>
+            <form method="post" action="{% url 'share_community_issue' issue.pk %}" onsubmit="shareIssue(event, '{{ issue.pk }}', '{{ issue.title|escapejs }}')">{% csrf_token %}<button>↗ Share</button></form>
+            <form method="post" action="{% url 'report_community_issue' issue.pk %}" onsubmit="return confirm('Report this post to management?');">{% csrf_token %}<button>⚑ Report</button></form>
+          </div>
+        {% endif %}
+        <span id="share-feedback-{{ issue.pk }}" class="share-feedback" aria-live="polite"></span>
+        <section id="comments-{{ issue.pk }}" class="comments">
+          <div id="comment-list-{{ issue.pk }}">
+            {% for comment in issue.comments.all|slice:"-3:" %}
+              {% if comment.is_approved %}
+                <div id="comment-{{ comment.pk }}" class="comment">
+                  <strong>{{ comment.author.get_full_name|default:comment.author.username }}</strong>
+                  <span class="comment-text"> {{ comment.message }}</span>
+                  {% if comment.author_id == user.id %}
+                    <details class="comment-menu"><summary>•••</summary><div class="comment-menu-options">
+                      <form method="post" action="{% url 'edit_community_comment' comment.pk %}" data-edit-comment="{{ comment.pk }}">{% csrf_token %}<button>Edit</button></form>
+                      <form method="post" action="{% url 'delete_community_comment' comment.pk %}" data-delete-comment="{{ comment.pk }}" data-issue="{{ issue.pk }}">{% csrf_token %}<button>Delete</button></form>
+                    </div></details>
+                  {% endif %}
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+          {% if user.is_authenticated %}
+            <form class="comment-form" data-async-comment="{{ issue.pk }}" method="post" action="{% url 'add_community_comment' issue.pk %}">{% csrf_token %}{{ comment_form.message }}<button>Comment</button></form>
+          {% endif %}
+        </section>
+        <section id="track-{{ issue.pk }}" class="issue-tracker">
+          <div class="track-event"><strong>Issue posted</strong><br>{{ issue.created_at|date:'d M Y, H:i' }}</div>
+          {% if issue.picked_at %}<div class="track-event"><strong>Picked up</strong><br>{{ issue.picked_at|date:'d M Y, H:i' }}{% if issue.assigned_to %} by {{ issue.assigned_to.username }}{% endif %} · {{ issue.days_in_progress }} day{{ issue.days_in_progress|pluralize }} in progress</div>{% else %}<div class="track-event"><strong>Waiting for Management</strong><br>This issue has not been picked up yet.</div>{% endif %}
+          {% for update in issue.updates.all %}<div class="track-event"><strong>{{ update.get_status_display }}</strong><br>{{ update.message }}<br><small>{{ update.created_at|date:'d M Y, H:i' }}</small></div>{% endfor %}
+          {% if issue.closed_at %}<div class="track-event"><strong>Closed</strong><br>{{ issue.closed_at|date:'d M Y, H:i' }}</div>{% endif %}
+        </section>
+        <section id="reports-{{ issue.pk }}" class="issue-tracker">
+          <strong>Reports</strong>
+          {% for report in issue.reports.all %}
+            <div class="track-event">{{ report.reported_by.username }} reported this post.</div>
+          {% empty %}
+            <div class="track-event">No residents have reported this post.</div>
+          {% endfor %}
+        </section>
+      </article>
+    {% endfor %}
+  {% else %}
+    <p>No community issues have been published yet.</p>
+  {% endif %}
+</div>
+
+<script>
+  function scrollToLinkedIssue() {
+    if (!window.location.hash.startsWith('#issue-')) return;
+    const issue = document.querySelector(window.location.hash);
+    if (issue) issue.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  window.addEventListener('load', scrollToLinkedIssue);
+
+  async function shareIssue(event, issueId, title) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const url = window.location.origin + window.location.pathname + '#issue-' + issueId;
+    if (navigator.share) await navigator.share({ title, url }).catch(() => {});
+    else if (navigator.clipboard) await navigator.clipboard.writeText(url);
+
+    const response = await fetch(form.action, {
+      method: 'POST',
+      body: new FormData(form),
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    if (!response.ok) return;
+
+    const data = await response.json();
+    const count = document.querySelector('[data-comment-count="' + issueId + '"]');
+    count.dataset.shareCount = data.share_count;
+    count.textContent = count.dataset.commentTotal + ' comments · ' + data.share_count + ' shares';
+    const feedback = document.getElementById('share-feedback-' + issueId);
+    feedback.textContent = navigator.share ? 'Share opened' : 'Post link copied';
+    setTimeout(() => { feedback.textContent = ''; }, 2500);
+  }
+  function showPostPanel(issueId, panel) {
+    const panels = ['comments', 'track', 'reports'].map((name) => document.getElementById(name + '-' + issueId));
+    const target = document.getElementById(panel + '-' + issueId);
+    const opening = !target.classList.contains('open');
+    panels.forEach((item) => item.classList.remove('open'));
+    target.classList.toggle('open', opening);
+  }
+  document.querySelectorAll('[data-async-comment]').forEach((form) => form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const response = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    if (!response.ok) return;
+    const data = await response.json();
+    const id = form.dataset.asyncComment;
+    const list = document.getElementById('comment-list-' + id);
+    const item = document.createElement('div'); item.className = 'comment'; item.textContent = data.author + ' ' + data.message; list.append(item);
+    while (list.children.length > 3) list.removeChild(list.firstElementChild);
+    const count = document.querySelector('[data-comment-count="' + id + '"]'); count.dataset.commentTotal = data.count; count.textContent = data.count + ' comments · ' + count.dataset.shareCount + ' shares';
+    form.reset();
+  }));
+  document.querySelectorAll('[data-edit-comment]').forEach((form) => form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const id = form.dataset.editComment;
+    const text = document.querySelector('#comment-' + id + ' .comment-text');
+    const message = prompt('Edit your comment:', text.textContent.trim());
+    if (message === null) return;
+    const data = new FormData(form); data.append('message', message);
+    const response = await fetch(form.action, { method: 'POST', body: data, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    if (response.ok) text.textContent = ' ' + (await response.json()).message;
+  }));
+  document.querySelectorAll('[data-delete-comment]').forEach((form) => form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!confirm('Delete your comment?')) return;
+    const response = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    if (!response.ok) return;
+    const data = await response.json();
+    document.getElementById('comment-' + form.dataset.deleteComment).remove();
+    const count = document.querySelector('[data-comment-count="' + form.dataset.issue + '"]');
+    count.dataset.commentTotal = data.count; count.textContent = data.count + ' comments · ' + count.dataset.shareCount + ' shares';
+  }));
+</script>
+{% endblock %}

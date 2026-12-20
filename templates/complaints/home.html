@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>.content main{background:transparent;border:0;box-shadow:none;padding:0}.home{max-width:560px;margin:4rem auto}.home h1{margin:0 0 .45rem;font-size:2rem;color:var(--teal-dark)}.home p{max-width:460px;color:#58706f}.home .card{padding:1.15rem;margin-top:1.25rem}.home .card p{margin:0 0 .8rem;font-size:.9rem}</style>
+<div class="home"><h1>Welcome to EstateVoice</h1><p>A private place for estate residents and Management to manage community issues, requests, and updates.</p><div class="card"><p>New here? Register yourself as a resident.</p><a href="{% url 'register' %}"><button>Register yourself</button></a><p style="margin-top:.8rem">Already registered? <a href="{% url 'login' %}">Log in</a></p></div></div>
+{% endblock %}

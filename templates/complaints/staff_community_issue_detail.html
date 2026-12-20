@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+  .manage-grid { display: grid; grid-template-columns: 1fr 360px; gap: 1rem; }
+  .update { padding: .75rem 0; border-top: 1px solid var(--line); }
+  .update:first-of-type { border-top: 0; }
+  @media (max-width: 850px) { .manage-grid { grid-template-columns: 1fr; } }
+</style>
+
+<p><a href="{% url 'staff_dashboard' %}">← Back to Management dashboard</a></p>
+<div class="manage-grid">
+  <section class="card">
+    <span class="status">{{ issue.get_status_display }}</span>
+    <h1>{{ issue.title }}</h1>
+    <p><strong>Raised by:</strong> {% if issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Unknown resident{% endif %}</p>
+    <p><strong>Area:</strong> {{ issue.area }}</p>
+    <p>{{ issue.summary }}</p>
+    <p><strong>Posted:</strong> {{ issue.created_at|date:'d M Y, H:i' }}</p>
+    {% if issue.picked_at %}<p><strong>Picked up by:</strong> {{ issue.assigned_to.username }} on {{ issue.picked_at|date:'d M Y, H:i' }}</p>{% endif %}
+    <h2>Public updates</h2>
+    {% for update in issue.updates.all %}
+      <div class="update"><strong>{{ update.get_status_display }}</strong><p>{{ update.message }}</p><small>{{ update.created_at|date:'d M Y, H:i' }} · {{ update.author.username }}</small></div>
+    {% empty %}<p>No public status updates yet.</p>{% endfor %}
+  </section>
+  <aside class="card">
+    <h2>Pick up / update issue</h2>
+    <p>Setting the first active status automatically assigns this issue to you and records when work started.</p>
+    <form method="post">{% csrf_token %}{{ form.as_p }}<button>Save public update</button></form>
+    <p><a href="{% url 'track_community_issue' issue.pk %}">Preview resident tracking page</a></p>
+  </aside>
+</div>
+{% endblock %}

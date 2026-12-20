@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+  .content main { padding: 0; background: transparent; border: 0; box-shadow: none; }
+  .edit-issue { max-width: 560px; }
+  .edit-issue h1 { margin: 0 0 .3rem; font-size: 1.35rem; }
+  .edit-issue > p { margin: 0 0 .75rem; color: #58706f; font-size: .82rem; }
+  .edit-issue .card { padding: 1rem; }
+  .edit-issue label { margin: .65rem 0; font-size: .84rem; }
+  .edit-issue input, .edit-issue textarea { padding: .5rem; }
+  .edit-actions { display: flex; align-items: center; gap: .75rem; }
+  .edit-actions a { font-size: .82rem; text-decoration: none; }
+</style>
+
+<section class="edit-issue">
+  <h1>Edit community issue</h1>
+  <p>Update your shared estate post.</p>
+  <form class="card" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="edit-actions">
+      <button>Save changes</button>
+      <a href="{% url 'community_issues' %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,698 @@
+from django.contrib import messages
+from django.contrib.auth import get_user_model, login
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import LoginView
+from django.db.models import Count, Q
+from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from .forms import CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm
+from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, ResidentConnection, ResidentProfile
+
+
+def active_membership(request):
+    estate_id = request.session.get("active_estate_id")
+    membership = EstateMembership.objects.filter(
+        user=request.user, status=EstateMembership.Status.APPROVED, estate_id=estate_id
+    ).select_related("estate").first()
+    if membership:
+        # The estate membership is authoritative. The legacy group may restore
+        # an old management account, but it must never demote anyone.
+        legacy_management = request.user.groups.filter(name__iexact="Management").exists()
+        if legacy_management and membership.role != EstateMembership.Role.MANAGEMENT:
+            membership.role = EstateMembership.Role.MANAGEMENT
+            membership.save(update_fields=["role", "updated_at"])
+        # Safe legacy backfill: before multi-estate support, records had no estate.
+        # Only attach them automatically while a single estate exists.
+        if Estate.objects.count() == 1:
+            CommunityIssue.objects.filter(estate__isnull=True).update(estate=membership.estate)
+            Complaint.objects.filter(estate__isnull=True).update(estate=membership.estate)
+    return membership
+
+
+def is_case_worker(user, estate=None):
+    if estate:
+        return EstateMembership.objects.filter(user=user, estate=estate, status=EstateMembership.Status.APPROVED, role=EstateMembership.Role.MANAGEMENT).exists()
+    return False
+
+
+class EstateLoginView(LoginView):
+    template_name = "registration/login.html"
+    redirect_authenticated_user = True
+
+    def get_success_url(self):
+        return reverse("estate_home")
+
+    def form_valid(self, form):
+        # Each login starts at estate selection; access is granted only after a choice.
+        self.request.session.pop("active_estate_id", None)
+        self.request.session.pop("active_message_partner_id", None)
+        return super().form_valid(form)
+
+
+def home(request):
+    if request.user.is_authenticated:
+        return redirect("estate_home")
+    return render(request, "complaints/home.html")
+
+
+def register(request):
+    if request.user.is_authenticated:
+        return redirect("estate_home")
+    form = ResidentRegistrationForm(request.POST or None)
+    if request.method == "POST" and not request.session.get("registration_consent_accepted"):
+        form.add_error(None, "Please read and agree to the Applicant Data Consent before registering.")
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        ResidentProfile.objects.create(
+            user=user,
+            house_lane=form.cleaned_data["house_lane"],
+            house_number=form.cleaned_data["house_number"],
+            privacy_consent_at=timezone.now(),
+            privacy_notice_version="v1",
+        )
+        login(request, user)
+        messages.success(request, "Your resident account has been created. Select an estate to request access.")
+        return redirect("estate_home")
+    return render(request, "registration/register.html", {"form": form})
+
+
+def registration_consent(request):
+    if request.method == "POST":
+        if not request.POST.get("agree"):
+            messages.error(request, "Please tick the agreement box to continue.")
+        else:
+            request.session["registration_consent_accepted"] = True
+            return render(request, "registration/consent.html", {"agreed": True})
+    return render(request, "registration/consent.html", {"agreed": False})
+
+
+def staff_required(view):
+    def wrapped(request, *args, **kwargs):
+        membership = active_membership(request)
+        if not membership:
+            return redirect("estate_home")
+        if membership.role != EstateMembership.Role.MANAGEMENT:
+            return HttpResponseForbidden("This area is for Management users only.")
+        request.active_membership = membership
+        request.estate = membership.estate
+        return view(request, *args, **kwargs)
+    return login_required(wrapped)
+
+
+def resident_required(view):
+    def wrapped(request, *args, **kwargs):
+        membership = active_membership(request)
+        if not membership:
+            return redirect("estate_home")
+        if membership.role != EstateMembership.Role.RESIDENT:
+            return HttpResponseForbidden("Resident actions are not available to Management accounts.")
+        request.active_membership = membership
+        request.estate = membership.estate
+        return view(request, *args, **kwargs)
+    return login_required(wrapped)
+
+
+def estate_required(view):
+    def wrapped(request, *args, **kwargs):
+        membership = active_membership(request)
+        if not membership:
+            return redirect("estate_home")
+        request.active_membership = membership
+        request.estate = membership.estate
+        return view(request, *args, **kwargs)
+    return login_required(wrapped)
+
+
+@login_required
+def estate_home(request):
+    memberships = EstateMembership.objects.filter(user=request.user).select_related("estate")
+    joined = memberships.filter(status=EstateMembership.Status.APPROVED)
+    requested_ids = set(memberships.values_list("estate_id", flat=True))
+    available_estates = Estate.objects.exclude(id__in=requested_ids)
+    return render(request, "complaints/estate_home.html", {"joined": joined, "pending": memberships.filter(status=EstateMembership.Status.PENDING), "available_estates": available_estates, "all_estates": Estate.objects.all()})
+
+
+@login_required
+def create_estate(request):
+    form = EstateForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        estate = form.save()
+        role = EstateMembership.Role.MANAGEMENT if request.user.groups.filter(name__iexact="Management").exists() else EstateMembership.Role.RESIDENT
+        EstateMembership.objects.create(estate=estate, user=request.user, role=role, status=EstateMembership.Status.APPROVED)
+        request.session["active_estate_id"] = estate.pk
+        messages.success(request, f"{estate.name} was created. You are its first Management member.")
+        return redirect("community_issues")
+    return render(request, "complaints/create_estate.html", {"form": form})
+
+
+@login_required
+@require_POST
+def request_estate_join(request, pk):
+    estate = get_object_or_404(Estate, pk=pk)
+    membership, created = EstateMembership.objects.get_or_create(estate=estate, user=request.user)
+    is_management_user = request.user.groups.filter(name__iexact="Management").exists()
+    if is_management_user:
+        membership.role = EstateMembership.Role.MANAGEMENT
+        membership.status = EstateMembership.Status.APPROVED
+        membership.save(update_fields=["role", "status", "updated_at"])
+        request.session["active_estate_id"] = estate.pk
+        messages.success(request, f"Management access to {estate.name} is active.")
+        return redirect("community_issues")
+    if not created and membership.status == EstateMembership.Status.REJECTED:
+        membership.status = EstateMembership.Status.PENDING
+        membership.role = EstateMembership.Role.RESIDENT
+        membership.save(update_fields=["status", "role", "updated_at"])
+    estate_members = estate.memberships.filter(status=EstateMembership.Status.APPROVED).exclude(user=request.user).select_related("user")
+    Notification.objects.bulk_create([Notification(recipient=item.user, estate=estate, title="Estate join request", message=f"{request.user.username} requested to join {estate.name}.", link=reverse("estate_join_requests")) for item in estate_members])
+    messages.success(request, f"Join request sent for {estate.name}.")
+    return redirect("estate_home")
+
+
+@login_required
+@require_POST
+def select_estate(request, pk):
+    membership = get_object_or_404(EstateMembership, user=request.user, estate_id=pk, status=EstateMembership.Status.APPROVED)
+    request.session["active_estate_id"] = membership.estate_id
+    return redirect("community_issues")
+
+
+@estate_required
+def estate_join_requests(request):
+    requests = EstateMembership.objects.filter(estate=request.estate, status=EstateMembership.Status.PENDING).select_related("user")
+    return render(request, "complaints/estate_join_requests.html", {"requests": requests})
+
+
+@estate_required
+@require_POST
+def respond_estate_join_request(request, pk, response):
+    membership = get_object_or_404(EstateMembership, pk=pk, estate=request.estate, status=EstateMembership.Status.PENDING)
+    if response not in {"approve", "reject"}:
+        raise Http404("Response not found")
+    membership.status = EstateMembership.Status.APPROVED if response == "approve" else EstateMembership.Status.REJECTED
+    membership.save(update_fields=["status", "updated_at"])
+    Notification.objects.create(recipient=membership.user, estate=request.estate, title="Estate join request updated", message=f"Your request to join {request.estate.name} was {membership.status}.", link=reverse("community_issues"))
+    return redirect("estate_join_requests")
+
+
+def resident_queryset():
+    return get_user_model().objects.filter(is_active=True, is_staff=False).exclude(
+        groups__name__in=["Management", "DGM"]
+    ).distinct()
+
+
+def connectable_user_queryset():
+    return get_user_model().objects.filter(is_active=True, is_superuser=False)
+
+
+def connection_between(user, other):
+    return ResidentConnection.objects.filter(
+        Q(sender=user, recipient=other) | Q(sender=other, recipient=user)
+    ).first()
+
+
+@estate_required
+def community_issues(request):
+    selected_filter = request.GET.get("status", "all")
+    issues = CommunityIssue.objects.filter(published=True, estate=request.estate)
+    if selected_filter == "open":
+        issues = issues.filter(status__in=["submitted", "acknowledged", "assigned"])
+    elif selected_filter == "progress":
+        issues = issues.filter(status__in=["in_progress", "awaiting_resident", "escalated"])
+    elif selected_filter == "closed":
+        issues = issues.filter(status__in=["resolved", "closed"])
+    elif selected_filter != "all":
+        selected_filter = "all"
+    issues = issues.select_related("raised_by").prefetch_related("comments", "reactions", "updates", "reports__reported_by")
+    my_reactions = {}
+    if request.user.is_authenticated:
+        my_reactions = {r.issue_id: r.kind for r in CommunityReaction.objects.filter(user=request.user, issue__in=issues)}
+    return render(request, "complaints/community.html", {"issues": issues, "comment_form": CommentForm(), "my_reactions": my_reactions, "selected_filter": selected_filter})
+
+
+@resident_required
+def dashboard(request):
+    return render(request, "complaints/dashboard.html", {"my_complaints": Complaint.objects.filter(raised_by=request.user, estate=request.estate)})
+
+
+@resident_required
+def raise_complaint(request):
+    form = ComplaintForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        complaint = form.save(commit=False)
+        complaint.raised_by = request.user
+        complaint.estate = request.estate
+        complaint.save()
+        messages.success(request, f"Your private case {complaint.reference} was submitted.")
+        return redirect("complaint_detail", pk=complaint.pk)
+    return render(request, "complaints/raise_complaint.html", {"form": form})
+
+
+@resident_required
+def raise_community_issue(request):
+    form = CommunityIssueForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        issue = form.save(commit=False)
+        issue.raised_by = request.user
+        issue.estate = request.estate
+        issue.published = True
+        issue.save()
+        recipients = get_user_model().objects.filter(
+            estate_memberships__estate=request.estate,
+            estate_memberships__status=EstateMembership.Status.APPROVED,
+            estate_memberships__role=EstateMembership.Role.MANAGEMENT,
+        ).exclude(pk=request.user.pk).distinct()
+        Notification.objects.bulk_create([
+            Notification(
+                recipient=user,
+                estate=request.estate,
+                title="New community issue",
+                message=f"{issue.title} was posted in {issue.area}.",
+                link=f"{reverse('community_issues')}#issue-{issue.pk}",
+            ) for user in recipients
+        ])
+        messages.success(request, "Your community issue is now visible on the shared board.")
+        return redirect("community_issues")
+    return render(request, "complaints/raise_community_issue.html", {"form": form})
+
+
+@estate_required
+def edit_community_issue(request, pk):
+    issue = get_object_or_404(
+        CommunityIssue,
+        pk=pk,
+        estate=request.estate,
+        raised_by=request.user,
+    )
+    form = CommunityIssueForm(request.POST or None, request.FILES or None, instance=issue)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Your community issue was updated.")
+        return redirect("community_issues")
+    return render(request, "complaints/edit_community_issue.html", {"form": form, "issue": issue})
+
+
+@estate_required
+@require_POST
+def delete_community_issue(request, pk):
+    issue = get_object_or_404(
+        CommunityIssue,
+        pk=pk,
+        estate=request.estate,
+        raised_by=request.user,
+    )
+    issue.delete()
+    messages.success(request, "Your community issue was deleted.")
+    return redirect("community_issues")
+
+
+@login_required
+def complaint_detail(request, pk):
+    membership = active_membership(request)
+    if not membership:
+        return redirect("estate_home")
+    complaint = get_object_or_404(Complaint.objects.prefetch_related("updates__author"), pk=pk, estate=membership.estate)
+    if complaint.raised_by_id != request.user.id and membership.role != EstateMembership.Role.MANAGEMENT:
+        raise Http404("Case not found")  # Does not disclose that a private case exists.
+    return render(request, "complaints/complaint_detail.html", {"complaint": complaint})
+
+
+@login_required
+@estate_required
+def add_community_comment(request, pk):
+    issue = get_object_or_404(CommunityIssue, pk=pk, published=True, estate=request.estate)
+    if request.method != "POST":
+        return redirect("community_issues")
+    form = CommentForm(request.POST)
+    if form.is_valid():
+        comment = form.save(commit=False)
+        comment.issue = issue
+        comment.author = request.user
+        comment.is_approved = True
+        comment.save()
+        if issue.raised_by_id and issue.raised_by_id != request.user.id:
+            Notification.objects.create(
+                recipient=issue.raised_by,
+                title="New comment on your issue",
+                message=f"{request.user.username} commented on “{issue.title}”.",
+                link=f"{reverse('community_issues')}#issue-{issue.pk}",
+            )
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({
+                "author": comment.author.get_full_name() or comment.author.username,
+                "message": comment.message,
+                "count": issue.comments.filter(is_approved=True).count(),
+            })
+        messages.info(request, "Your comment is now visible on this post.")
+    return redirect("community_issues")
+
+
+@login_required
+@estate_required
+@require_POST
+def react_to_community_issue(request, pk, kind):
+    if kind not in CommunityReaction.Kind.values:
+        raise Http404("Reaction not found")
+    issue = get_object_or_404(CommunityIssue, pk=pk, published=True, estate=request.estate)
+    reaction, created = CommunityReaction.objects.get_or_create(issue=issue, user=request.user, defaults={"kind": kind})
+    if not created and reaction.kind == kind:
+        reaction.delete()
+    elif not created:
+        reaction.kind = kind
+        reaction.save(update_fields=["kind", "updated_at"])
+    if created and issue.raised_by_id and issue.raised_by_id != request.user.id:
+        Notification.objects.create(
+            recipient=issue.raised_by,
+            title="New reaction on your issue",
+            message=f"{request.user.username} liked “{issue.title}”.",
+            link=f"{reverse('community_issues')}#issue-{issue.pk}",
+        )
+    return redirect("community_issues")
+
+
+@login_required
+@estate_required
+@require_POST
+def share_community_issue(request, pk):
+    issue = get_object_or_404(CommunityIssue, pk=pk, published=True, estate=request.estate)
+    issue.share_count += 1
+    issue.save(update_fields=["share_count"])
+    if issue.raised_by_id and issue.raised_by_id != request.user.id:
+        Notification.objects.create(
+            recipient=issue.raised_by,
+            title="Your issue was shared",
+            message=f"{request.user.username} shared “{issue.title}”.",
+            link=f"{reverse('community_issues')}#issue-{issue.pk}",
+        )
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"share_count": issue.share_count})
+    return redirect("community_issues")
+
+
+@login_required
+@estate_required
+@require_POST
+def report_community_issue(request, pk):
+    issue = get_object_or_404(CommunityIssue, pk=pk, published=True, estate=request.estate)
+    reporter_profile = getattr(request.user, "resident_profile", None)
+    if reporter_profile:
+        household_user_ids = ResidentProfile.objects.filter(
+            house_lane=reporter_profile.house_lane,
+            house_number=reporter_profile.house_number,
+        ).values_list("user_id", flat=True)
+        household_already_reported = CommunityReport.objects.filter(
+            issue=issue,
+            reported_by_id__in=household_user_ids,
+        ).exists()
+        if household_already_reported:
+            messages.info(request, "This post has already been reported from your household.")
+            return redirect("community_issues")
+    _, created = CommunityReport.objects.get_or_create(issue=issue, reported_by=request.user)
+    if created:
+        managers = get_user_model().objects.filter(
+            estate_memberships__estate=request.estate,
+            estate_memberships__status=EstateMembership.Status.APPROVED,
+            estate_memberships__role=EstateMembership.Role.MANAGEMENT,
+        ).exclude(pk=request.user.pk).distinct()
+        Notification.objects.bulk_create([
+            Notification(
+                recipient=manager,
+                estate=request.estate,
+                title="Community issue reported",
+                message=f"{request.user.username} reported the post: {issue.title}.",
+                link=f"{reverse('community_issues')}#issue-{issue.pk}",
+            )
+            for manager in managers
+        ])
+    messages.info(request, "Thanks. Management has been asked to review this post." if created else "You already reported this post.")
+    return redirect("community_issues")
+
+
+@login_required
+@require_POST
+def edit_community_comment(request, pk):
+    comment = get_object_or_404(CommunityComment, pk=pk, author=request.user)
+    message = request.POST.get("message", "").strip()
+    if not message:
+        return JsonResponse({"error": "A comment cannot be empty."}, status=400)
+    comment.message = message
+    comment.save(update_fields=["message"])
+    return JsonResponse({"message": comment.message})
+
+
+@login_required
+@require_POST
+def delete_community_comment(request, pk):
+    comment = get_object_or_404(CommunityComment, pk=pk, author=request.user)
+    issue = comment.issue
+    comment.delete()
+    return JsonResponse({"count": issue.comments.filter(is_approved=True).count()})
+
+
+@staff_required
+def staff_notifications(request):
+    notifications = request.user.estatevoice_notifications.all()
+    return render(request, "complaints/staff_notifications.html", {"notifications": notifications})
+
+
+@login_required
+def user_notifications(request):
+    # Opening the bell is the acknowledgement action for normal notifications.
+    request.user.estatevoice_notifications.filter(is_read=False).exclude(
+        title="New direct message"
+    ).update(is_read=True)
+    notifications = request.user.estatevoice_notifications.exclude(title="New direct message")
+    return render(request, "complaints/staff_notifications.html", {"notifications": notifications})
+
+
+@login_required
+@require_POST
+def mark_user_notifications_read(request):
+    request.user.estatevoice_notifications.filter(is_read=False).exclude(title="New direct message").update(is_read=True)
+    return redirect("user_notifications")
+
+
+@staff_required
+@require_POST
+def mark_notifications_read(request):
+    request.user.estatevoice_notifications.filter(is_read=False).update(is_read=True)
+    return redirect("staff_notifications")
+
+
+@staff_required
+def staff_dashboard(request):
+    is_dgm_only = request.user.groups.filter(name="DGM").exists() and not request.user.groups.filter(name="Management").exists() and not request.user.is_staff
+    cases = Complaint.objects.filter(estate=request.estate).select_related("raised_by", "assigned_to")
+    if is_dgm_only:
+        cases = cases.filter(Q(status="escalated") | Q(assigned_to=request.user))
+    # Repair older report notifications that were created before they linked
+    # directly to the reported community post.
+    report_notifications = request.user.estatevoice_notifications.filter(
+        estate=request.estate,
+        title="Community issue reported",
+    )
+    for notification in report_notifications:
+        marker = " reported the post: "
+        if marker not in notification.message:
+            continue
+        issue_title = notification.message.split(marker, 1)[1].rstrip(".")
+        reported_issue = CommunityIssue.objects.filter(
+            estate=request.estate,
+            title=issue_title,
+        ).first()
+        if reported_issue:
+            notification.reported_issue_id = reported_issue.pk
+            correct_link = f"{reverse('community_issues')}#issue-{reported_issue.pk}"
+            if notification.link != correct_link:
+                notification.link = correct_link
+                notification.save(update_fields=["link"])
+    return render(request, "complaints/staff_dashboard.html", {
+        "case_queue": cases.exclude(status="closed")[:12],
+        "reported_issues": CommunityIssue.objects.filter(
+            estate=request.estate,
+            reports__isnull=False,
+        ).annotate(report_total=Count("reports")).prefetch_related("reports__reported_by").distinct()[:8],
+        "recent_community_issues": CommunityIssue.objects.filter(estate=request.estate, published=True).select_related("raised_by")[:8],
+        "unread_notifications": request.user.estatevoice_notifications.filter(is_read=False)[:6],
+        "is_dgm_only": is_dgm_only,
+    })
+
+
+@staff_required
+def staff_case_detail(request, pk):
+    complaint = get_object_or_404(Complaint.objects.select_related("raised_by", "assigned_to").prefetch_related("updates__author"), pk=pk, estate=request.estate)
+    is_dgm_only = request.user.groups.filter(name="DGM").exists() and not request.user.groups.filter(name="Management").exists() and not request.user.is_staff
+    if is_dgm_only and complaint.status != "escalated" and complaint.assigned_to_id != request.user.id:
+        raise Http404("Case not found")
+    if request.method == "POST":
+        form = StaffCaseUpdateForm(request.POST)
+        if form.is_valid():
+            complaint.status = form.cleaned_data["status"]
+            complaint.assigned_to = form.cleaned_data["assigned_to"]
+            complaint.save(update_fields=["status", "assigned_to", "updated_at"])
+            message = form.cleaned_data["message"]
+            if message:
+                ComplaintUpdate.objects.create(
+                    complaint=complaint,
+                    author=request.user,
+                    message=message,
+                    status=complaint.status,
+                )
+            messages.success(request, "Case assignment and status were updated.")
+            return redirect("staff_case_detail", pk=complaint.pk)
+    else:
+        form = StaffCaseUpdateForm(initial={"status": complaint.status, "assigned_to": complaint.assigned_to})
+    return render(request, "complaints/staff_case_detail.html", {"complaint": complaint, "form": form})
+
+
+@estate_required
+def track_community_issue(request, pk):
+    issue = get_object_or_404(CommunityIssue.objects.prefetch_related("updates__author"), pk=pk, published=True, estate=request.estate)
+    return render(request, "complaints/track_community_issue.html", {"issue": issue})
+
+
+@staff_required
+def staff_community_issue_detail(request, pk):
+    issue = get_object_or_404(CommunityIssue.objects.prefetch_related("updates__author"), pk=pk)
+    if request.method == "POST":
+        form = StaffCommunityIssueUpdateForm(request.POST)
+        if form.is_valid():
+            new_status = form.cleaned_data["status"]
+            picked_now = issue.picked_at is None and new_status in {"in_progress", "awaiting_resident", "escalated", "resolved", "closed"}
+            if picked_now:
+                issue.picked_at = timezone.now()
+                issue.assigned_to = request.user
+            if new_status in {"resolved", "closed"} and issue.closed_at is None:
+                issue.closed_at = timezone.now()
+            elif new_status not in {"resolved", "closed"}:
+                issue.closed_at = None
+            issue.status = new_status
+            issue.save(update_fields=["status", "assigned_to", "picked_at", "closed_at", "updated_at"])
+            update_message = form.cleaned_data["message"].strip()
+            if picked_now:
+                picked_message = f"This issue was picked up by {request.user.username} and moved to In progress."
+                update_message = f"{picked_message} {update_message}".strip()
+            if not update_message:
+                update_message = f"Status updated to {issue.get_status_display()}."
+            CommunityIssueUpdate.objects.create(issue=issue, author=request.user, message=update_message, status=new_status)
+            if issue.raised_by_id and issue.raised_by_id != request.user.id:
+                Notification.objects.create(
+                    recipient=issue.raised_by,
+                    title="Management updated your issue",
+                    message=f"{issue.title}: {issue.get_status_display()}.",
+                    link=f"{reverse('community_issues')}#issue-{issue.pk}",
+                )
+            messages.success(request, "Community issue status was updated.")
+            return redirect("staff_community_issue_detail", pk=issue.pk)
+    else:
+        form = StaffCommunityIssueUpdateForm(initial={"status": issue.status})
+    return render(request, "complaints/staff_community_issue_detail.html", {"issue": issue, "form": form})
+
+
+@resident_required
+def resident_directory(request):
+    query = request.GET.get("q", "").strip()
+    residents = connectable_user_queryset().exclude(pk=request.user.pk)
+    if query:
+        residents = residents.filter(username__icontains=query)[:20]
+    else:
+        residents = residents.none()
+    connections = ResidentConnection.objects.filter(Q(sender=request.user) | Q(recipient=request.user))
+    connection_map = {}
+    for connection in connections:
+        other_id = connection.recipient_id if connection.sender_id == request.user.id else connection.sender_id
+        connection_map[other_id] = connection
+    resident_rows = [(resident, connection_map.get(resident.pk)) for resident in residents]
+    return render(request, "complaints/resident_directory.html", {"resident_rows": resident_rows, "query": query})
+
+
+@resident_required
+@require_POST
+def send_connection_request(request, pk):
+    resident = get_object_or_404(connectable_user_queryset(), pk=pk)
+    if resident.pk == request.user.pk:
+        raise Http404("Resident not found")
+    connection = connection_between(request.user, resident)
+    if connection and connection.status == ResidentConnection.Status.REJECTED:
+        connection.sender = request.user
+        connection.recipient = resident
+        connection.status = ResidentConnection.Status.PENDING
+        connection.save(update_fields=["sender", "recipient", "status", "updated_at"])
+        Notification.objects.create(
+            recipient=resident,
+            title="New connection request",
+            message=f"{request.user.username} sent you a new connection request.",
+            link=reverse("resident_connections"),
+        )
+        messages.success(request, f"A new connection request was sent to {resident.username}.")
+    elif connection:
+        messages.info(request, "A connection request already exists for this resident.")
+    else:
+        ResidentConnection.objects.create(sender=request.user, recipient=resident)
+        Notification.objects.create(
+            recipient=resident,
+            title="New connection request",
+            message=f"{request.user.username} sent you a connection request.",
+            link=reverse("resident_connections"),
+        )
+        messages.success(request, f"Connection request sent to {resident.username}.")
+    return redirect("resident_directory")
+
+
+@estate_required
+def resident_connections(request):
+    incoming = ResidentConnection.objects.filter(recipient=request.user, status=ResidentConnection.Status.PENDING).select_related("sender")
+    accepted = ResidentConnection.objects.filter(
+        Q(sender=request.user) | Q(recipient=request.user), status=ResidentConnection.Status.ACCEPTED
+    ).select_related("sender", "recipient")
+    contacts = [item.recipient if item.sender_id == request.user.id else item.sender for item in accepted]
+    return render(request, "complaints/resident_connections.html", {"incoming": incoming, "contacts": contacts})
+
+
+@estate_required
+@require_POST
+def respond_connection_request(request, pk, response):
+    connection = get_object_or_404(ResidentConnection, pk=pk, recipient=request.user, status=ResidentConnection.Status.PENDING)
+    if response not in {"accept", "reject"}:
+        raise Http404("Response not found")
+    connection.status = ResidentConnection.Status.ACCEPTED if response == "accept" else ResidentConnection.Status.REJECTED
+    connection.save(update_fields=["status", "updated_at"])
+    if response == "accept":
+        Notification.objects.create(
+            recipient=connection.sender,
+            title="Connection accepted",
+            message=f"{request.user.username} accepted your connection request.",
+            link=reverse("direct_message_thread", kwargs={"pk": request.user.pk}),
+        )
+    else:
+        Notification.objects.create(
+            recipient=connection.sender,
+            title="Connection request declined",
+            message=f"{request.user.username} declined your connection request.",
+            link=reverse("resident_directory"),
+        )
+    messages.success(request, "Connection accepted." if response == "accept" else "Connection request declined.")
+    return redirect("resident_connections")
+
+
+@estate_required
+def direct_message_thread(request, pk):
+    partner = get_object_or_404(connectable_user_queryset(), pk=pk)
+    connection = connection_between(request.user, partner)
+    if not connection or connection.status != ResidentConnection.Status.ACCEPTED:
+        raise Http404("Conversation not found")
+    request.session["active_message_partner_id"] = partner.pk
+    messages_in_thread = DirectMessage.objects.filter(
+        Q(sender=request.user, recipient=partner) | Q(sender=partner, recipient=request.user)
+    ).select_related("sender")
+    DirectMessage.objects.filter(sender=partner, recipient=request.user, read_at__isnull=True).update(read_at=timezone.now())
+    form = DirectMessageForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        message = form.save(commit=False)
+        message.sender = request.user
+        message.recipient = partner
+        message.save()
+        return redirect("direct_message_thread", pk=partner.pk)
+    return render(request, "complaints/direct_message_thread.html", {"open_message_drawer": True})

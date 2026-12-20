@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+  .content main { padding: 0; background: transparent; border: 0; box-shadow: none; }
+  .private-cases { max-width: 560px; }
+  .private-cases h1 { margin: 0 0 .25rem; font-size: 1.35rem; }
+  .private-cases > p { margin: 0 0 .75rem; color: #58706f; font-size: .82rem; }
+  .case-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .8rem; margin-bottom: .45rem; }
+  .case-row h2 { margin: 0; font-size: .9rem; }
+  .case-row h2 a { text-decoration: none; }
+  .case-row p { margin: .15rem 0 0; color: #58706f; font-size: .78rem; }
+  .case-row .status { flex: 0 0 auto; font-size: .72rem; }
+  .work-queue { margin-top: 1.2rem; }
+  .work-queue h2 { margin: 0 0 .4rem; font-size: 1rem; }
+</style>
+
+<section class="private-cases">
+  <h1>My private cases</h1>
+  <p>Only you and authorised staff can view these records.</p>
+
+  {% for complaint in my_complaints %}
+    <article class="card private case-row">
+      <div>
+        <h2><a href="{% url 'complaint_detail' complaint.pk %}">{{ complaint.reference }} — {{ complaint.category }}</a></h2>
+        <p>{{ complaint.location }}</p>
+      </div>
+      <span class="status">{{ complaint.get_status_display }}</span>
+    </article>
+  {% empty %}
+    <p>You have not raised a private case.</p>
+  {% endfor %}
+
+  {% if is_case_worker %}
+    <section class="work-queue">
+      <h2>My work queue</h2>
+      {% for complaint in work_queue %}
+        <p><a href="{% url 'complaint_detail' complaint.pk %}">{{ complaint.reference }} — {{ complaint.category }}</a></p>
+      {% empty %}
+        <p>No assigned cases.</p>
+      {% endfor %}
+    </section>
+  {% endif %}
+</section>
+{% endblock %}

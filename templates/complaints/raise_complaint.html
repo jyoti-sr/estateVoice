@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+  .content main{background:transparent;border:0;box-shadow:none;padding:0}.compact-page{max-width:560px}.compact-page h1{margin:0 0 .35rem;font-size:1.75rem}.compact-page>p{margin:0 0 1rem;color:#58706f;font-size:.92rem}.compact-card{padding:1rem}.compact-card p{margin:.65rem 0}.compact-card label{font-size:.88rem;margin:.7rem 0}.compact-card input,.compact-card textarea,.compact-card select{padding:.55rem}.private-note{padding:.65rem .75rem;border-radius:8px;background:#f3f8f7;color:#41615f;font-size:.82rem}
+</style>
+<div class="compact-page">
+  <h1>Raise private case</h1>
+  <p>Only you and authorised Management/DGM staff can see this case.</p>
+  <form class="card compact-card" method="post">{% csrf_token %}
+    <div class="private-note">Use this for personal concerns, neighbour disputes, or issues involving your own home.</div>
+    {{ form.as_p }}
+    <button>Submit private case</button>
+  </form>
+</div>
+{% endblock %}

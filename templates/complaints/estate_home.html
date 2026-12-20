@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+  .content main {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0
+  }
+
+  .estates {
+    max-width: 520px
+  }
+
+  .estate-top {
+    display: block;
+    margin-bottom: .6rem
+  }
+
+  .estates h1 {
+    margin: 0 0 .45rem;
+    font-size: 1.3rem
+  }
+
+  .estate-picker {
+    width: 100%;
+    margin: 0;
+    padding: .45rem .55rem;
+    font-size: .78rem
+  }
+
+  .estates>p {
+    margin: .1rem 0 .7rem;
+    color: #58706f;
+    font-size: .82rem
+  }
+
+  .estates>h2 {
+    margin: .9rem 0 .35rem;
+    font-size: .92rem
+  }
+
+  .estate-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .7rem;
+    padding: .7rem .8rem;
+    margin: .4rem 0;
+    border-radius: 9px
+  }
+
+  .estate-card h2 {
+    margin: 0;
+    font-size: .9rem
+  }
+
+  .estate-card p {
+    margin: .15rem 0;
+    color: #58706f;
+    font-size: .78rem
+  }
+
+  .estate-card form {
+    margin: 0
+  }
+
+  .estate-card button {
+    padding: .45rem .6rem;
+    font-size: .75rem
+  }
+
+  .tag {
+    padding: .15rem .4rem;
+    border-radius: 20px;
+    background: var(--teal-pale);
+    color: var(--teal-dark);
+    font-size: .7rem;
+    font-weight: 700
+  }
+</style>
+<div class="estates">
+  <div class="estate-top">
+    <h1>All estates</h1><select class="estate-picker" onchange="if(this.value){location.hash=this.value}">
+      <option value="">Jump to an estate</option>{% for estate in all_estates %}<option value="estate-{{ estate.pk }}">
+        {{ estate.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <p>Select an estate you have joined, or send a request to join another estate.</p>
+  <h2>Joined estates</h2>
+  {% for membership in joined %}<article id="estate-{{ membership.estate.pk }}" class="card estate-card">
+    <div>
+      <h2>{{ membership.estate.name }}</h2>
+      <p>{{ membership.get_role_display }}</p>
+    </div>
+    <form method="post" action="{% url 'select_estate' membership.estate.pk %}">{% csrf_token %}<button>Open
+        estate</button></form>
+  </article>{% empty %}<p>You have not joined an estate yet.</p>
+  {% endfor %}
+  {% if pending %}
+  <h2>Pending requests</h2>
+  {%for membership in pending %}<article id="estate-{{ membership.estate.pk }}" class="card estate-card">
+    <div>
+      <h2>{{ membership.estate.name }}</h2>
+      <p>Waiting for existing estate members.</p>
+    </div><span class="tag">Pending</span>
+  </article>
+  {% endfor %}
+  {% endif %}
+  {% if available_estates %}
+  <h2>
+    Other estates
+  </h2>{% for estate in available_estates %}
+  <article id="estate-{{ estate.pk }}" class="card estate-card">
+    <div>
+      <h2>{{ estate.name }}</h2>
+      <p>{{ estate.description|default:'Request access to this estate.' }}</p>
+    </div>
+    <form method="post" action="{% url 'request_estate_join' estate.pk %}">{% csrf_token %}<button>Request to
+        join</button>
+    </form>
+  </article>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

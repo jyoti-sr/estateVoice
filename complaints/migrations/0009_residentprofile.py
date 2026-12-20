@@ -1,0 +1,20 @@
+from django.conf import settings
+from django.db import migrations, models
+import django.db.models.deletion
+
+
+class Migration(migrations.Migration):
+    dependencies = [
+        ("complaints", "0008_communityissue_image"),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name="ResidentProfile",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("house_number", models.CharField(max_length=50)),
+                ("user", models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name="resident_profile", to=settings.AUTH_USER_MODEL)),
+            ],
+        ),
+    ]

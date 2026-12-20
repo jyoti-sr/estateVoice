@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+  .content main { padding: 0; background: transparent; border: 0; box-shadow: none; }
+  .join-requests { max-width: 520px; }
+  .join-requests h1 { margin: 0 0 .25rem; font-size: 1.35rem; }
+  .join-requests > p { margin: 0 0 .75rem; color: #58706f; font-size: .82rem; }
+  .join-request { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .8rem; margin-bottom: .45rem; }
+  .join-request strong { display: block; font-size: .9rem; }
+  .join-request p { margin: .15rem 0 0; color: #58706f; font-size: .78rem; }
+  .join-actions { display: flex; gap: .35rem; }
+  .join-actions form { margin: 0; }
+  .join-actions button { padding: .4rem .6rem; font-size: .75rem; }
+  .join-actions .reject { color: #8b3232; background: #fff; border: 1px solid #d8aaaa; }
+</style>
+
+<section class="join-requests">
+  <h1>Join requests</h1>
+  <p>Review people who want to join this estate.</p>
+
+  {% for membership in requests %}
+    <article class="card join-request">
+      <div>
+        <strong>{{ membership.user.username }}</strong>
+        <p>Requested access to this estate.</p>
+      </div>
+      <div class="join-actions">
+        <form method="post" action="{% url 'respond_estate_join_request' membership.pk 'approve' %}">
+          {% csrf_token %}
+          <button>Approve</button>
+        </form>
+        <form method="post" action="{% url 'respond_estate_join_request' membership.pk 'reject' %}">
+          {% csrf_token %}
+          <button class="reject">Reject</button>
+        </form>
+      </div>
+    </article>
+  {% empty %}
+    <p>No pending join requests.</p>
+  {% endfor %}
+</section>
+{% endblock %}
