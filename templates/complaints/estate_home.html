@@ -87,6 +87,15 @@
     </select>
   </div>
   <p>Select an estate you have joined, or send a request to join another estate.</p>
+  {% if not all_estates %}
+    <article class="card estate-card">
+      <div>
+        <h2>Create your estate</h2>
+        <p>You will become its first Management member and can review future join requests.</p>
+      </div>
+      <a href="{% url 'create_estate' %}"><button>Create new estate</button></a>
+    </article>
+  {% endif %}
   <h2>Joined estates</h2>
   {% for membership in joined %}<article id="estate-{{ membership.estate.pk }}" class="card estate-card">
     <div>

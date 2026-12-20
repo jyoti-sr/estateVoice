@@ -140,8 +140,13 @@ def create_estate(request):
     form = EstateForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         estate = form.save()
-        role = EstateMembership.Role.MANAGEMENT if request.user.groups.filter(name__iexact="Management").exists() else EstateMembership.Role.RESIDENT
-        EstateMembership.objects.create(estate=estate, user=request.user, role=role, status=EstateMembership.Status.APPROVED)
+        # The person establishing an estate is its first Management member.
+        EstateMembership.objects.create(
+            estate=estate,
+            user=request.user,
+            role=EstateMembership.Role.MANAGEMENT,
+            status=EstateMembership.Status.APPROVED,
+        )
         request.session["active_estate_id"] = estate.pk
         messages.success(request, f"{estate.name} was created. You are its first Management member.")
         return redirect("community_issues")
