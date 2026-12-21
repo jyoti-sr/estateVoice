@@ -169,6 +169,10 @@ def home(request):
     return render(request, "complaints/home.html")
 
 
+def contact(request):
+    return render(request, "complaints/contact.html")
+
+
 @login_required
 def profile(request):
     resident_profile = getattr(request.user, "resident_profile", None)

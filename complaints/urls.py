@@ -9,6 +9,7 @@ urlpatterns = [
     path("estate/join-requests/", views.estate_join_requests, name="estate_join_requests"),
     path("estate/join-requests/<int:pk>/<str:response>/", views.respond_estate_join_request, name="respond_estate_join_request"),
     path("", views.home, name="home"),
+    path("contact/", views.contact, name="contact"),
     path("accounts/register/", views.register, name="register"),
     path("accounts/register/consent/", views.registration_consent, name="registration_consent"),
     path("accounts/password-reset/", views.password_reset_request, name="password_reset_request"),
