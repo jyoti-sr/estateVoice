@@ -17,6 +17,11 @@
   .issue-filters a { padding: .35rem .65rem; color: #426260; font-size: .8rem; text-decoration: none; border: 1px solid #d7e4e1; border-radius: 20px; }
   .issue-filters a.active { color: #fff; background: var(--teal); border-color: var(--teal); }
   .feed { max-width: 560px; }
+  .community-layout { display: grid; grid-template-columns: minmax(0, 560px) 210px; gap: 1rem; align-items: start; }
+  .management-sidebar { padding: .7rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .management-sidebar summary { color: var(--teal-dark); font-size: .85rem; font-weight: 750; cursor: pointer; }
+  .management-member { padding: .45rem 0; font-size: .8rem; border-top: 1px solid var(--line); }
+  .management-member:first-of-type { margin-top: .5rem; }
   .feed .post { margin-bottom: 3.5rem; }
   .post { padding: 0; overflow: hidden; scroll-margin-top: 1rem; }
   .post-head { display: flex; align-items: center; gap: .55rem; padding: .75rem .85rem .4rem; }
@@ -52,6 +57,7 @@
   .comment-form textarea { min-height: 55px; margin: .1rem 0 .45rem; }
   .track-event { padding: .45rem 0; border-top: 1px solid #e7efed; }
   .track-event:first-child { padding-top: 0; border-top: 0; }
+  @media (max-width: 800px) { .community-layout { grid-template-columns: 1fr; } .management-sidebar { max-width: 560px; } }
   @media (max-width: 680px) { .page-heading { flex-direction: column; } .community-heading { margin-left: 0; } .resident-banner { width: 100%; transform: none; } }
 </style>
 
@@ -75,6 +81,7 @@
   {% endif %}
 </header>
 
+<div class="community-layout">
 <div class="feed">
   {% if issues %}
     {% for issue in issues %}
@@ -160,6 +167,17 @@
   {% else %}
     <p>No community issues have been published yet.</p>
   {% endif %}
+</div>
+<aside class="management-sidebar">
+  <details>
+    <summary>Management members</summary>
+    {% for membership in management_members %}
+      <div class="management-member">{{ membership.user.get_full_name|default:membership.user.username }}</div>
+    {% empty %}
+      <div class="management-member">No Management members yet.</div>
+    {% endfor %}
+  </details>
+</aside>
 </div>
 
 <script>

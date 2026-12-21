@@ -234,7 +234,18 @@ def community_issues(request):
     my_reactions = {}
     if request.user.is_authenticated:
         my_reactions = {r.issue_id: r.kind for r in CommunityReaction.objects.filter(user=request.user, issue__in=issues)}
-    return render(request, "complaints/community.html", {"issues": issues, "comment_form": CommentForm(), "my_reactions": my_reactions, "selected_filter": selected_filter})
+    management_members = EstateMembership.objects.filter(
+        estate=request.estate,
+        status=EstateMembership.Status.APPROVED,
+        role=EstateMembership.Role.MANAGEMENT,
+    ).select_related("user").order_by("user__first_name", "user__last_name", "user__username")
+    return render(request, "complaints/community.html", {
+        "issues": issues,
+        "comment_form": CommentForm(),
+        "my_reactions": my_reactions,
+        "selected_filter": selected_filter,
+        "management_members": management_members,
+    })
 
 
 @resident_required
