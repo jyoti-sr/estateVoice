@@ -1,1 +1,36 @@
-{% extends 'base.html' %}{% block content %}<div class="private"><p>🔒 Private case</p><h1>{{ complaint.reference }} — {{ complaint.category }}</h1><p><span class="status">{{ complaint.get_status_display }}</span></p><p><strong>Location:</strong> {{ complaint.location }}</p><p>{{ complaint.description }}</p></div><h2>Updates</h2>{% for update in complaint.updates.all %}<article class="card"><strong>{{ update.author.get_full_name|default:update.author.username }}</strong> · {{ update.created_at|date:'d M Y, H:i' }}{% if update.status %}<p><span class="status">{{ update.get_status_display }}</span></p>{% endif %}<p>{{ update.message }}</p></article>{% empty %}<p>No updates yet. A Director will update this private case.</p>{% endfor %}{% endblock %}
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+  .case-detail { max-width: 680px; }
+  .case-detail .card { padding: 1rem; }
+  .case-detail h1 { margin: .25rem 0 .65rem; font-size: 1.3rem; }
+  .case-detail h2 { margin: 1.25rem 0 .55rem; font-size: 1rem; }
+  .case-label { margin: 0; color: #58706f; font-size: .78rem; font-weight: 750; }
+  .case-meta { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .55rem 0; color: #58706f; font-size: .82rem; }
+  .case-description { margin: .7rem 0 0; line-height: 1.5; }
+  .case-update { padding: .8rem 1rem !important; }
+  .case-update-header { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; color: #58706f; font-size: .78rem; }
+  .case-update-header strong { color: var(--ink); font-size: .82rem; }
+  .case-update p { margin: .55rem 0 0; font-size: .88rem; }
+</style>
+
+<section class="case-detail">
+  <article class="card private">
+    <p class="case-label">Private case</p>
+    <h1>{{ complaint.reference }} — {{ complaint.category }}</h1>
+    <div class="case-meta"><span class="status">{{ complaint.get_status_display }}</span><span><strong>Location:</strong> {{ complaint.location }}</span></div>
+    <p class="case-description">{{ complaint.description }}</p>
+  </article>
+
+  <h2>Updates</h2>
+  {% for update in complaint.updates.all %}
+    <article class="card case-update">
+      <div class="case-update-header"><strong>{{ update.author.get_full_name|default:update.author.username }}</strong><span>· {{ update.created_at|date:'d M Y, H:i' }}</span>{% if update.status %}<span class="status">{{ update.get_status_display }}</span>{% endif %}</div>
+      <p>{{ update.message }}</p>
+    </article>
+  {% empty %}
+    <p>No updates yet. A Director will update this private case.</p>
+  {% endfor %}
+</section>
+{% endblock %}

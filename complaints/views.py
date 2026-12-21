@@ -377,6 +377,7 @@ def connection_between(user, other, estate):
 @estate_required
 def community_issues(request):
     selected_filter = request.GET.get("status", "all")
+    issue_query = request.GET.get("q", "").strip()
     issues = CommunityIssue.objects.filter(published=True, estate=request.estate)
     if selected_filter == "open":
         issues = issues.filter(status__in=["submitted", "acknowledged", "assigned"])
@@ -386,10 +387,16 @@ def community_issues(request):
         issues = issues.filter(status__in=["resolved", "closed"])
     elif selected_filter != "all":
         selected_filter = "all"
+    if issue_query:
+        issue_id = issue_query.removeprefix("CI-").removeprefix("ci-")
+        search_filter = Q(title__icontains=issue_query) | Q(area__icontains=issue_query) | Q(summary__icontains=issue_query)
+        if issue_id.isdigit():
+            search_filter |= Q(pk=int(issue_id))
+        issues = issues.filter(search_filter)
     issues = issues.select_related("raised_by").annotate(
         likes_total=Count("reactions", filter=Q(reactions__kind=CommunityReaction.Kind.LIKE), distinct=True),
         comments_total=Count("comments", filter=Q(comments__is_approved=True), distinct=True),
-    ).prefetch_related("updates", "reports__reported_by")
+    ).prefetch_related("updates", "reports__reported_by").order_by("-created_at")
     total_issues = issues.count()
     page_obj = Paginator(issues, 20).get_page(request.GET.get("page"))
     my_reactions = {}
@@ -407,6 +414,7 @@ def community_issues(request):
         "comment_form": CommentForm(),
         "my_reactions": my_reactions,
         "selected_filter": selected_filter,
+        "issue_query": issue_query,
         "director_members": director_members,
     })
 
@@ -433,6 +441,36 @@ def raise_complaint(request):
         messages.success(request, f"Your private case {complaint.reference} was submitted.")
         return redirect("complaint_detail", pk=complaint.pk)
     return render(request, "complaints/raise_complaint.html", {"form": form})
+
+
+@resident_required
+def edit_complaint(request, pk):
+    complaint = get_object_or_404(
+        Complaint,
+        pk=pk,
+        estate=request.estate,
+        raised_by=request.user,
+    )
+    form = ComplaintForm(request.POST or None, instance=complaint)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Your private case was updated.")
+        return redirect("dashboard")
+    return render(request, "complaints/edit_complaint.html", {"form": form, "complaint": complaint})
+
+
+@resident_required
+@require_POST
+def delete_complaint(request, pk):
+    complaint = get_object_or_404(
+        Complaint,
+        pk=pk,
+        estate=request.estate,
+        raised_by=request.user,
+    )
+    complaint.delete()
+    messages.success(request, "Your private case was deleted.")
+    return redirect("dashboard")
 
 
 @resident_required
@@ -714,10 +752,14 @@ def staff_case_detail(request, pk):
     if request.method == "POST":
         form = StaffCaseUpdateForm(request.POST)
         if form.is_valid():
-            complaint.status = form.cleaned_data["status"]
-            complaint.assigned_to = form.cleaned_data["assigned_to"]
+            previous_status = complaint.status
+            previous_assignee_id = complaint.assigned_to_id
+            new_status = form.cleaned_data["status"]
+            new_assignee = form.cleaned_data["assigned_to"]
+            complaint.status = new_status
+            complaint.assigned_to = new_assignee
             complaint.save(update_fields=["status", "assigned_to", "updated_at"])
-            message = form.cleaned_data["message"]
+            message = form.cleaned_data["message"].strip()
             if message:
                 ComplaintUpdate.objects.create(
                     complaint=complaint,
@@ -725,6 +767,22 @@ def staff_case_detail(request, pk):
                     message=message,
                     status=complaint.status,
                 )
+            activity = []
+            if previous_status != new_status:
+                activity.append(f"status changed to {complaint.get_status_display()}")
+            if previous_assignee_id != complaint.assigned_to_id:
+                activity.append("assignment updated")
+            if message:
+                activity.append("a new message was added")
+            if activity and complaint.raised_by_id != request.user.id:
+                Notification.objects.create(
+                    recipient=complaint.raised_by,
+                    estate=complaint.estate,
+                    title="Your private case was updated",
+                    message=f"{complaint.reference}: {'; '.join(activity)}.",
+                    link=reverse("complaint_detail", kwargs={"pk": complaint.pk}),
+                )
+                logger.info("event=private_case_notification_sent complaint_id=%s recipient_id=%s", complaint.pk, complaint.raised_by_id)
             messages.success(request, "Case assignment and status were updated.")
             return redirect("staff_case_detail", pk=complaint.pk)
     else:

@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<section style="max-width:620px">
+  <p><a href="{% url 'dashboard' %}">← Back to My cases</a></p>
+  <h1>Edit private case</h1>
+  <p>Update the details for {{ complaint.reference }}.</p>
+  <form class="card" method="post">{% csrf_token %}{{ form.as_p }}<button>Save changes</button></form>
+</section>
+{% endblock %}
