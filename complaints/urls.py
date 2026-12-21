@@ -14,6 +14,7 @@ urlpatterns = [
     path("accounts/password-reset/", views.password_reset_request, name="password_reset_request"),
     path("accounts/password-reset/verify/", views.password_reset_verify, name="password_reset_verify"),
     path("accounts/password-reset/confirm/", views.password_reset_confirm, name="password_reset_confirm"),
+    path("accounts/profile/", views.profile, name="profile"),
     path("community/", views.community_issues, name="community_issues"),
     path("dashboard/", views.dashboard, name="dashboard"),
     path("complaints/new/", views.raise_complaint, name="raise_complaint"),

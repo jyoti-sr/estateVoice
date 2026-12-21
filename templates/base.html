@@ -23,6 +23,7 @@
   {% if not user.is_authenticated %}<a href="{% url 'home' %}">Home</a>{% endif %}
   {% if user.is_authenticated and active_estate_name %}<a href="{% url 'community_issues' %}">Community issues</a>{% endif %}
   {% if user.is_authenticated %}
+    <a href="{% url 'profile' %}">My profile</a>
     {% if active_estate_name %}
     <a href="{% url 'estate_join_requests' %}">Join requests</a>
     {% if is_director_user or is_dgm_user %}

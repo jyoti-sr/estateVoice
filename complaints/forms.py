@@ -25,6 +25,19 @@ class ResidentRegistrationForm(UserCreationForm):
     field_order = ("first_name", "last_name", "house_lane", "house_number", "email", "username", "password1", "password2")
 
 
+class UserProfileForm(forms.ModelForm):
+    class Meta:
+        model = get_user_model()
+        fields = ("first_name", "last_name", "email", "username")
+
+
+class ResidentProfileForm(forms.ModelForm):
+    class Meta:
+        model = ResidentProfile
+        fields = ("house_lane", "house_number")
+        labels = {"house_lane": "House lane", "house_number": "House number"}
+
+
 class ComplaintForm(forms.ModelForm):
     class Meta:
         model = Complaint

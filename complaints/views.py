@@ -17,7 +17,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .forms import CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm
+from .forms import CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, ResidentProfileForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm, UserProfileForm
 from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, ResidentConnection, ResidentProfile
 
 
@@ -167,6 +167,31 @@ def home(request):
     if request.user.is_authenticated:
         return redirect("estate_home")
     return render(request, "complaints/home.html")
+
+
+@login_required
+def profile(request):
+    resident_profile = getattr(request.user, "resident_profile", None)
+    if request.method == "POST":
+        user_form = UserProfileForm(request.POST, instance=request.user)
+        resident_form = ResidentProfileForm(request.POST, instance=resident_profile) if resident_profile else None
+        forms_are_valid = user_form.is_valid() and (resident_form is None or resident_form.is_valid())
+        if forms_are_valid:
+            user_form.save()
+            if resident_form:
+                resident_form.save()
+            logger.info("event=profile_updated user_id=%s", request.user.pk)
+            messages.success(request, "Your profile has been updated.")
+            return redirect("profile")
+    else:
+        user_form = UserProfileForm(instance=request.user)
+        resident_form = ResidentProfileForm(instance=resident_profile) if resident_profile else None
+    return render(request, "registration/profile.html", {
+        "profile_user": request.user,
+        "resident_profile": resident_profile,
+        "user_form": user_form,
+        "resident_form": resident_form,
+    })
 
 
 def register(request):
