@@ -596,7 +596,7 @@ def staff_community_issue_detail(request, pk):
     return render(request, "complaints/staff_community_issue_detail.html", {"issue": issue, "form": form})
 
 
-@resident_required
+@estate_required
 def resident_directory(request):
     query = request.GET.get("q", "").strip()
     residents = connectable_user_queryset().exclude(pk=request.user.pk)
@@ -613,7 +613,7 @@ def resident_directory(request):
     return render(request, "complaints/resident_directory.html", {"resident_rows": resident_rows, "query": query})
 
 
-@resident_required
+@estate_required
 @require_POST
 def send_connection_request(request, pk):
     resident = get_object_or_404(connectable_user_queryset(), pk=pk)
