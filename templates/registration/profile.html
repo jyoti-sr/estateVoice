@@ -17,6 +17,7 @@
     <dt>Last name</dt><dd>{{ profile_user.last_name|default:"Not provided" }}</dd>
     <dt>Email</dt><dd>{{ profile_user.email|default:"Not provided" }}</dd>
     <dt>Username</dt><dd>{{ profile_user.username }}</dd>
+    <dt>Role</dt><dd>{% if is_director_user %}Director{% else %}Resident{% endif %}</dd>
     {% if resident_profile %}
       <dt>House lane</dt><dd>{{ resident_profile.get_house_lane_display }}</dd>
       <dt>House number</dt><dd>{{ resident_profile.house_number }}</dd>
