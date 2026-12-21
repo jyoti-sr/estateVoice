@@ -9,7 +9,7 @@ from django.contrib.auth.views import LoginView
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.mail import send_mail
-from django.db.models import Count, Q
+from django.db.models import Count, F, Prefetch, Q
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -329,13 +329,18 @@ def resident_queryset():
     ).distinct()
 
 
-def connectable_user_queryset():
-    return get_user_model().objects.filter(is_active=True, is_superuser=False)
+def connectable_user_queryset(estate):
+    return get_user_model().objects.filter(
+        is_active=True,
+        is_superuser=False,
+        estate_memberships__estate=estate,
+        estate_memberships__status=EstateMembership.Status.APPROVED,
+    ).distinct()
 
 
-def connection_between(user, other):
+def connection_between(user, other, estate):
     return ResidentConnection.objects.filter(
-        Q(sender=user, recipient=other) | Q(sender=other, recipient=user)
+        Q(sender=user, recipient=other) | Q(sender=other, recipient=user), estate=estate
     ).first()
 
 
@@ -351,7 +356,10 @@ def community_issues(request):
         issues = issues.filter(status__in=["resolved", "closed"])
     elif selected_filter != "all":
         selected_filter = "all"
-    issues = issues.select_related("raised_by").prefetch_related("comments", "reactions", "updates", "reports__reported_by")
+    issues = issues.select_related("raised_by").annotate(
+        likes_total=Count("reactions", filter=Q(reactions__kind=CommunityReaction.Kind.LIKE), distinct=True),
+        comments_total=Count("comments", filter=Q(comments__is_approved=True), distinct=True),
+    ).prefetch_related("updates", "reports__reported_by")
     my_reactions = {}
     if request.user.is_authenticated:
         my_reactions = {r.issue_id: r.kind for r in CommunityReaction.objects.filter(user=request.user, issue__in=issues)}
@@ -520,8 +528,8 @@ def react_to_community_issue(request, pk, kind):
 @require_POST
 def share_community_issue(request, pk):
     issue = get_object_or_404(CommunityIssue, pk=pk, published=True, estate=request.estate)
-    issue.share_count += 1
-    issue.save(update_fields=["share_count"])
+    CommunityIssue.objects.filter(pk=issue.pk).update(share_count=F("share_count") + 1)
+    issue.refresh_from_db(fields=["share_count"])
     if issue.raised_by_id and issue.raised_by_id != request.user.id:
         Notification.objects.create(
             recipient=issue.raised_by,
@@ -737,12 +745,12 @@ def staff_community_issue_detail(request, pk):
 @estate_required
 def resident_directory(request):
     query = request.GET.get("q", "").strip()
-    residents = connectable_user_queryset().exclude(pk=request.user.pk)
+    residents = connectable_user_queryset(request.estate).exclude(pk=request.user.pk)
     if query:
         residents = residents.filter(username__icontains=query)[:20]
     else:
         residents = residents.none()
-    connections = ResidentConnection.objects.filter(Q(sender=request.user) | Q(recipient=request.user))
+    connections = ResidentConnection.objects.filter(Q(sender=request.user) | Q(recipient=request.user), estate=request.estate)
     connection_map = {}
     for connection in connections:
         other_id = connection.recipient_id if connection.sender_id == request.user.id else connection.sender_id
@@ -754,10 +762,10 @@ def resident_directory(request):
 @estate_required
 @require_POST
 def send_connection_request(request, pk):
-    resident = get_object_or_404(connectable_user_queryset(), pk=pk)
+    resident = get_object_or_404(connectable_user_queryset(request.estate), pk=pk)
     if resident.pk == request.user.pk:
         raise Http404("Resident not found")
-    connection = connection_between(request.user, resident)
+    connection = connection_between(request.user, resident, request.estate)
     if connection and connection.status == ResidentConnection.Status.REJECTED:
         connection.sender = request.user
         connection.recipient = resident
@@ -773,7 +781,7 @@ def send_connection_request(request, pk):
     elif connection:
         messages.info(request, "A connection request already exists for this resident.")
     else:
-        ResidentConnection.objects.create(sender=request.user, recipient=resident)
+        ResidentConnection.objects.create(sender=request.user, recipient=resident, estate=request.estate)
         Notification.objects.create(
             recipient=resident,
             title="New connection request",
@@ -786,9 +794,9 @@ def send_connection_request(request, pk):
 
 @estate_required
 def resident_connections(request):
-    incoming = ResidentConnection.objects.filter(recipient=request.user, status=ResidentConnection.Status.PENDING).select_related("sender")
+    incoming = ResidentConnection.objects.filter(recipient=request.user, estate=request.estate, status=ResidentConnection.Status.PENDING).select_related("sender")
     accepted = ResidentConnection.objects.filter(
-        Q(sender=request.user) | Q(recipient=request.user), status=ResidentConnection.Status.ACCEPTED
+        Q(sender=request.user) | Q(recipient=request.user), estate=request.estate, status=ResidentConnection.Status.ACCEPTED
     ).select_related("sender", "recipient")
     contacts = [item.recipient if item.sender_id == request.user.id else item.sender for item in accepted]
     return render(request, "complaints/resident_connections.html", {"incoming": incoming, "contacts": contacts})
@@ -797,7 +805,7 @@ def resident_connections(request):
 @estate_required
 @require_POST
 def respond_connection_request(request, pk, response):
-    connection = get_object_or_404(ResidentConnection, pk=pk, recipient=request.user, status=ResidentConnection.Status.PENDING)
+    connection = get_object_or_404(ResidentConnection, pk=pk, recipient=request.user, estate=request.estate, status=ResidentConnection.Status.PENDING)
     if response not in {"accept", "reject"}:
         raise Http404("Response not found")
     connection.status = ResidentConnection.Status.ACCEPTED if response == "accept" else ResidentConnection.Status.REJECTED
@@ -822,8 +830,8 @@ def respond_connection_request(request, pk, response):
 
 @estate_required
 def direct_message_thread(request, pk):
-    partner = get_object_or_404(connectable_user_queryset(), pk=pk)
-    connection = connection_between(request.user, partner)
+    partner = get_object_or_404(connectable_user_queryset(request.estate), pk=pk)
+    connection = connection_between(request.user, partner, request.estate)
     if not connection or connection.status != ResidentConnection.Status.ACCEPTED:
         raise Http404("Conversation not found")
     request.session["active_message_partner_id"] = partner.pk

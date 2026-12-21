@@ -116,9 +116,9 @@
         {% endif %}
         {% if issue.image %}<img class="post-image" src="{{ issue.image.url }}" alt="Image attached to {{ issue.title }}">{% endif %}
         <div class="post-stats">
-          <span>👍 {{ issue.likes_count }}</span>
+          <span>👍 {{ issue.likes_total }}</span>
           <div class="post-stat-actions">
-            <button type="button" data-comment-count="{{ issue.pk }}" data-comment-total="{{ issue.approved_comments_count }}" data-share-count="{{ issue.share_count }}" onclick="showPostPanel('{{ issue.pk }}', 'comments')">{{ issue.approved_comments_count }} comments · {{ issue.share_count }} shares</button>
+            <button type="button" data-comment-count="{{ issue.pk }}" data-comment-total="{{ issue.comments_total }}" data-share-count="{{ issue.share_count }}" onclick="showPostPanel('{{ issue.pk }}', 'comments')">{{ issue.comments_total }} comments · {{ issue.share_count }} shares</button>
             <button type="button" onclick="showPostPanel('{{ issue.pk }}', 'reports')">{{ issue.reports.count }} report{{ issue.reports.count|pluralize }}</button>
           </div>
         </div>

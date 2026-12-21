@@ -1,4 +1,6 @@
 from django.conf import settings
+import uuid
+
 from django.db import models
 from django.utils import timezone
 
@@ -93,8 +95,7 @@ class Complaint(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.reference:
-            last_id = (Complaint.objects.order_by("-id").values_list("id", flat=True).first() or 0) + 1
-            self.reference = f"EV-{last_id:05d}"
+            self.reference = f"EV-{uuid.uuid4().hex[:12].upper()}"
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -134,6 +135,7 @@ class CommunityIssue(models.Model):
 
     class Meta:
         ordering = ["-updated_at"]
+        indexes = [models.Index(fields=["estate", "published", "status", "-updated_at"])]
 
     def __str__(self):
         return self.title
