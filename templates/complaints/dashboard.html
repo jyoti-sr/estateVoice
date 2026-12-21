@@ -3,33 +3,70 @@
 {% block content %}
 <style>
   .content main { padding: 0; background: transparent; border: 0; box-shadow: none; }
-  .private-cases { max-width: 560px; }
-  .private-cases h1 { margin: 0 0 .25rem; font-size: 1.35rem; }
-  .private-cases > p { margin: 0 0 .75rem; color: #58706f; font-size: .82rem; }
+  .my-cases { max-width: 680px; }
+  .my-cases h1 { margin: 0 0 .25rem; font-size: 1.35rem; }
+  .my-cases > p { margin: 0 0 .75rem; color: #58706f; font-size: .82rem; }
+  .case-section { margin-top: 1.4rem; }
+  .case-section h2 { margin: 0 0 .25rem; font-size: 1rem; }
+  .case-section > p { margin: 0 0 .65rem; color: #58706f; font-size: .8rem; }
   .case-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .8rem; margin-bottom: .45rem; }
   .case-row h2 { margin: 0; font-size: .9rem; }
   .case-row h2 a { text-decoration: none; }
   .case-row p { margin: .15rem 0 0; color: #58706f; font-size: .78rem; }
   .case-row .status { flex: 0 0 auto; font-size: .72rem; }
+  .case-actions { display: flex; flex: 0 0 auto; gap: .4rem; align-items: center; }
+  .case-actions a, .case-actions button { padding: .35rem .5rem; font-size: .74rem; }
+  .case-actions form { margin: 0; }
   .work-queue { margin-top: 1.2rem; }
   .work-queue h2 { margin: 0 0 .4rem; font-size: 1rem; }
+  @media (max-width: 600px) { .case-row { align-items: flex-start; flex-direction: column; } .case-actions { flex-wrap: wrap; } }
 </style>
 
-<section class="private-cases">
-  <h1>My private cases</h1>
-  <p>Only you and authorised staff can view these records.</p>
+<section class="my-cases">
+  <h1>My cases</h1>
+  <p>View the private cases and community issues you have raised for this estate.</p>
 
-  {% for complaint in my_complaints %}
-    <article class="card private case-row">
-      <div>
-        <h2><a href="{% url 'complaint_detail' complaint.pk %}">{{ complaint.reference }} — {{ complaint.category }}</a></h2>
-        <p>{{ complaint.location }}</p>
-      </div>
-      <span class="status">{{ complaint.get_status_display }}</span>
-    </article>
-  {% empty %}
-    <p>You have not raised a private case.</p>
-  {% endfor %}
+  <section class="case-section">
+    <h2>Private cases</h2>
+    <p>Only you and authorised staff can view these records.</p>
+    {% for complaint in my_complaints %}
+      <article class="card private case-row">
+        <div>
+          <h2><a href="{% url 'complaint_detail' complaint.pk %}">{{ complaint.reference }} — {{ complaint.category }}</a></h2>
+          <p>{{ complaint.location }}</p>
+        </div>
+        <div class="case-actions">
+          <span class="status">{{ complaint.get_status_display }}</span>
+          <a href="{% url 'complaint_detail' complaint.pk %}">View</a>
+        </div>
+      </article>
+    {% empty %}
+      <p>You have not raised a private case.</p>
+    {% endfor %}
+  </section>
+
+  <section class="case-section">
+    <h2>Community issues</h2>
+    <p>These are visible on the shared community board. You can edit or delete your own posts.</p>
+    {% for issue in my_community_issues %}
+      <article class="card case-row">
+        <div>
+          <h2><a href="{% url 'community_issues' %}#issue-{{ issue.pk }}">{{ issue.title }}</a></h2>
+          <p>{{ issue.area }} · Posted {{ issue.created_at|date:'d M Y' }}</p>
+        </div>
+        <div class="case-actions">
+          <span class="status">{{ issue.get_status_display }}</span>
+          <a href="{% url 'edit_community_issue' issue.pk %}">Edit</a>
+          <form method="post" action="{% url 'delete_community_issue' issue.pk %}" onsubmit="return confirm('Delete this community issue?');">
+            {% csrf_token %}
+            <button>Delete</button>
+          </form>
+        </div>
+      </article>
+    {% empty %}
+      <p>You have not raised a community issue.</p>
+    {% endfor %}
+  </section>
 
   {% if is_case_worker %}
     <section class="work-queue">

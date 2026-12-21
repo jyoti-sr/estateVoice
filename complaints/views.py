@@ -1,17 +1,23 @@
 import logging
+import secrets
+from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
+from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.mail import send_mail
 from django.db.models import Count, Q
+from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .forms import CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm
-from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, ResidentConnection, ResidentProfile
+from .forms import CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm
+from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, ResidentConnection, ResidentProfile
 
 
 logger = logging.getLogger(__name__)
@@ -63,6 +69,97 @@ class EstateLoginView(LoginView):
         self.request.session.pop("active_message_partner_id", None)
         logger.info("event=login_succeeded user_id=%s", form.get_user().pk)
         return super().form_valid(form)
+
+
+def password_reset_request(request):
+    form = PasswordResetRequestForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = get_user_model().objects.filter(email__iexact=form.cleaned_data["email"], is_active=True).first()
+        request.session.pop("password_reset_otp_id", None)
+        request.session.pop("password_reset_user_id", None)
+        if user:
+            PasswordResetOTP.objects.filter(user=user, used_at__isnull=True).delete()
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            otp = PasswordResetOTP.objects.create(
+                user=user,
+                code_hash=make_password(code),
+                expires_at=timezone.now() + timedelta(minutes=10),
+            )
+            request.session["password_reset_otp_id"] = otp.pk
+            request.session["password_reset_user_id"] = user.pk
+            try:
+                send_mail(
+                    "Your EstateVoice password reset code",
+                    f"Your verification code is {code}. It expires in 10 minutes. If you did not request this, you can ignore this email.",
+                    None,
+                    [user.email],
+                    fail_silently=False,
+                )
+            except Exception:
+                otp.delete()
+                request.session.pop("password_reset_otp_id", None)
+                request.session.pop("password_reset_user_id", None)
+                logger.exception("event=password_reset_otp_email_failed user_id=%s", user.pk)
+                messages.error(request, "We could not send a verification code. Please try again later.")
+                return redirect("password_reset_request")
+            logger.info("event=password_reset_otp_sent user_id=%s", user.pk)
+        else:
+            logger.warning("event=password_reset_requested_unknown_email")
+        messages.success(request, "If that email address has an account, we have sent a verification code.")
+        return redirect("password_reset_verify")
+    return render(request, "registration/password_reset_request.html", {"form": form})
+
+
+def password_reset_verify(request):
+    otp_id = request.session.get("password_reset_otp_id")
+    user_id = request.session.get("password_reset_user_id")
+    if not otp_id or not user_id:
+        messages.error(request, "Request a new verification code to continue.")
+        return redirect("password_reset_request")
+    otp = PasswordResetOTP.objects.filter(pk=otp_id, user_id=user_id, used_at__isnull=True).first()
+    if not otp or otp.expires_at <= timezone.now() or otp.attempts >= 5:
+        request.session.pop("password_reset_otp_id", None)
+        request.session.pop("password_reset_user_id", None)
+        messages.error(request, "This verification code has expired. Request a new one.")
+        return redirect("password_reset_request")
+    form = PasswordResetOTPForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        if check_password(form.cleaned_data["code"], otp.code_hash):
+            request.session["password_reset_verified_otp_id"] = otp.pk
+            logger.info("event=password_reset_otp_verified user_id=%s", user_id)
+            return redirect("password_reset_confirm")
+        otp.attempts += 1
+        otp.save(update_fields=["attempts"])
+        form.add_error("code", "That verification code is not valid.")
+        logger.warning("event=password_reset_otp_rejected user_id=%s attempts=%s", user_id, otp.attempts)
+    return render(request, "registration/password_reset_verify.html", {"form": form})
+
+
+def password_reset_confirm(request):
+    otp_id = request.session.get("password_reset_verified_otp_id")
+    user_id = request.session.get("password_reset_user_id")
+    otp = PasswordResetOTP.objects.filter(pk=otp_id, user_id=user_id, used_at__isnull=True).select_related("user").first()
+    if not otp or otp.expires_at <= timezone.now():
+        messages.error(request, "Your reset session has expired. Request a new code.")
+        return redirect("password_reset_request")
+    form = PasswordResetConfirmForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            validate_password(form.cleaned_data["new_password1"], otp.user)
+        except ValidationError as error:
+            form.add_error("new_password1", error)
+        else:
+            otp.user.set_password(form.cleaned_data["new_password1"])
+            otp.user.save(update_fields=["password"])
+            otp.used_at = timezone.now()
+            otp.save(update_fields=["used_at"])
+            PasswordResetOTP.objects.filter(user=otp.user, used_at__isnull=True).exclude(pk=otp.pk).delete()
+            for key in ("password_reset_otp_id", "password_reset_user_id", "password_reset_verified_otp_id"):
+                request.session.pop(key, None)
+            logger.info("event=password_reset_completed user_id=%s", otp.user_id)
+            messages.success(request, "Your password has been updated. You can now log in.")
+            return redirect("login")
+    return render(request, "registration/password_reset_confirm.html", {"form": form})
 
 
 def home(request):
@@ -274,7 +371,13 @@ def community_issues(request):
 
 @resident_required
 def dashboard(request):
-    return render(request, "complaints/dashboard.html", {"my_complaints": Complaint.objects.filter(raised_by=request.user, estate=request.estate)})
+    return render(request, "complaints/dashboard.html", {
+        "my_complaints": Complaint.objects.filter(raised_by=request.user, estate=request.estate),
+        "my_community_issues": CommunityIssue.objects.filter(
+            raised_by=request.user,
+            estate=request.estate,
+        ).order_by("-updated_at"),
+    })
 
 
 @resident_required

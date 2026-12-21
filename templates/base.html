@@ -31,7 +31,7 @@
       <a href="{% url 'resident_connections' %}">Connections & messages{% if unread_message_count %}<span class="nav-badge">{{ unread_message_count }}</span>{% endif %}</a>
     {% else %}
       <a href="{% url 'raise_community_issue' %}">Raise community issue</a>
-      <a href="{% url 'dashboard' %}">My private cases</a>
+      <a href="{% url 'dashboard' %}">My cases</a>
       <a href="{% url 'raise_complaint' %}">Raise private case</a>
       <a href="{% url 'resident_connections' %}">Connections & messages{% if unread_message_count %}<span class="nav-badge">{{ unread_message_count }}</span>{% endif %}</a>
     {% endif %}

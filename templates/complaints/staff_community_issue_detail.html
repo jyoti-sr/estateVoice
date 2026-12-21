@@ -13,7 +13,7 @@
   <section class="card">
     <span class="status">{{ issue.get_status_display }}</span>
     <h1>{{ issue.title }}</h1>
-    <p><strong>Raised by:</strong> {% if issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Unknown resident{% endif %}</p>
+    <p><strong>Reported by:</strong> {% if issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% if not issue.show_author %} <small>(asked to remain anonymous publicly)</small>{% endif %}{% else %}Unknown resident{% endif %}</p>
     <p><strong>Area:</strong> {{ issue.area }}</p>
     <p>{{ issue.summary }}</p>
     <p><strong>Posted:</strong> {{ issue.created_at|date:'d M Y, H:i' }}</p>

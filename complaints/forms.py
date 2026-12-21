@@ -84,3 +84,28 @@ class EstateForm(forms.ModelForm):
         model = Estate
         fields = ("name", "description")
         widgets = {"description": forms.Textarea(attrs={"rows": 3, "placeholder": "Short description of the estate."})}
+
+
+class PasswordResetRequestForm(forms.Form):
+    email = forms.EmailField(label="Email address")
+
+
+class PasswordResetOTPForm(forms.Form):
+    code = forms.CharField(label="Verification code", min_length=6, max_length=6)
+
+    def clean_code(self):
+        code = self.cleaned_data["code"]
+        if not code.isdigit():
+            raise forms.ValidationError("Enter the 6-digit code from your email.")
+        return code
+
+
+class PasswordResetConfirmForm(forms.Form):
+    new_password1 = forms.CharField(label="New password", widget=forms.PasswordInput)
+    new_password2 = forms.CharField(label="Confirm new password", widget=forms.PasswordInput)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("new_password1") != cleaned_data.get("new_password2"):
+            self.add_error("new_password2", "The passwords do not match.")
+        return cleaned_data

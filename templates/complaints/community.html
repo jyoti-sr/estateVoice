@@ -34,6 +34,8 @@
   .avatar { display: grid; width: 32px; height: 32px; color: #064c4a; font-size: .82rem; font-weight: 800; background: #dcefed; border-radius: 50%; place-items: center; }
   .post-meta { flex: 1; color: #58706f; font-size: .74rem; }
   .post-meta strong { display: block; color: #183637; font-size: .85rem; }
+  .director-reporter { margin: -.1rem .85rem .65rem; padding: .45rem .55rem; color: #426260; font-size: .75rem; background: #f3f8f7; border-left: 3px solid var(--teal); border-radius: 3px; }
+  .director-reporter small { color: #58706f; }
   .post-body { padding: 0 .85rem .7rem; }
   .post-body h2 { margin: .1rem 0 .25rem; font-size: 1rem; }
   .post-image { display: block; width: min(100%, 260px); max-height: 180px; margin: .1rem .85rem .75rem; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; }
@@ -88,10 +90,10 @@
       <article id="issue-{{ issue.pk }}" class="card post">
         <header class="post-head">
           <div class="avatar">
-            {% if issue.raised_by and is_director_user or issue.show_author and issue.raised_by %}{{ issue.raised_by.username|slice:':1'|upper }}{% else %}E{% endif %}
+            {% if issue.show_author and issue.raised_by %}{{ issue.raised_by.username|slice:':1'|upper }}{% else %}E{% endif %}
           </div>
           <div class="post-meta">
-            <strong>{% if issue.raised_by and is_director_user or issue.show_author and issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Estate resident{% endif %}</strong>
+            <strong>{% if issue.show_author and issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Estate resident{% endif %}</strong>
             {{ issue.created_at|timesince }} ago · {{ issue.area }}
           </div>
           <span class="status">{{ issue.get_status_display }}</span>
@@ -109,6 +111,9 @@
           {% endif %}
         </header>
         <div class="post-body"><h2>{{ issue.title }}</h2><p>{{ issue.summary }}</p></div>
+        {% if is_director_user and issue.raised_by %}
+          <p class="director-reporter"><strong>Reported by:</strong> {{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% if not issue.show_author %} <small>— asked to remain anonymous publicly</small>{% endif %}</p>
+        {% endif %}
         {% if issue.image %}<img class="post-image" src="{{ issue.image.url }}" alt="Image attached to {{ issue.title }}">{% endif %}
         <div class="post-stats">
           <span>👍 {{ issue.likes_count }}</span>
@@ -156,11 +161,15 @@
         </section>
         <section id="reports-{{ issue.pk }}" class="issue-tracker">
           <strong>Reports</strong>
-          {% for report in issue.reports.all %}
-            <div class="track-event">{{ report.reported_by.username }} reported this post.</div>
-          {% empty %}
-            <div class="track-event">No residents have reported this post.</div>
-          {% endfor %}
+          {% if is_director_user %}
+            {% for report in issue.reports.all %}
+              <div class="track-event">{{ report.reported_by.username }} reported this post.</div>
+            {% empty %}
+              <div class="track-event">No residents have reported this post.</div>
+            {% endfor %}
+          {% else %}
+            <div class="track-event">Report details are visible to Directors only.</div>
+          {% endif %}
         </section>
       </article>
     {% endfor %}

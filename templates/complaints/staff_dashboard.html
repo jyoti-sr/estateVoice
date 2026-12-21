@@ -52,7 +52,7 @@
   <section class="card staff-card">
     <h2>Recent community posts</h2>
     {% for issue in recent_community_issues %}
-      <div class="staff-item"><div><strong><a href="{% url 'staff_community_issue_detail' issue.pk %}">{{ issue.title }}</a></strong><p>{{ issue.area }} · Raised by {% if issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Unknown resident{% endif %} · {{ issue.created_at|timesince }} ago</p></div><a href="{% url 'staff_community_issue_detail' issue.pk %}">Manage</a></div>
+      <div class="staff-item"><div><strong><a href="{% url 'staff_community_issue_detail' issue.pk %}">{{ issue.title }}</a></strong><p>{{ issue.area }} · Reported by {% if issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% if not issue.show_author %} (anonymous publicly){% endif %}{% else %}Unknown resident{% endif %} · {{ issue.created_at|timesince }} ago</p></div><a href="{% url 'staff_community_issue_detail' issue.pk %}">Manage</a></div>
     {% empty %}<p>No community posts yet.</p>{% endfor %}
   </section>
 </div>
