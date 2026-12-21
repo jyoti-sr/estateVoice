@@ -9,6 +9,7 @@ from django.contrib.auth.views import LoginView
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.mail import send_mail
+from django.core.paginator import Paginator
 from django.db.models import Count, F, Prefetch, Q
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponseForbidden, JsonResponse
@@ -360,16 +361,20 @@ def community_issues(request):
         likes_total=Count("reactions", filter=Q(reactions__kind=CommunityReaction.Kind.LIKE), distinct=True),
         comments_total=Count("comments", filter=Q(comments__is_approved=True), distinct=True),
     ).prefetch_related("updates", "reports__reported_by")
+    total_issues = issues.count()
+    page_obj = Paginator(issues, 20).get_page(request.GET.get("page"))
     my_reactions = {}
     if request.user.is_authenticated:
-        my_reactions = {r.issue_id: r.kind for r in CommunityReaction.objects.filter(user=request.user, issue__in=issues)}
+        my_reactions = {r.issue_id: r.kind for r in CommunityReaction.objects.filter(user=request.user, issue__in=page_obj.object_list)}
     director_members = EstateMembership.objects.filter(
         estate=request.estate,
         status=EstateMembership.Status.APPROVED,
         role=EstateMembership.Role.DIRECTOR,
     ).select_related("user").order_by("user__first_name", "user__last_name", "user__username")
     return render(request, "complaints/community.html", {
-        "issues": issues,
+        "issues": page_obj,
+        "page_obj": page_obj,
+        "total_issues": total_issues,
         "comment_form": CommentForm(),
         "my_reactions": my_reactions,
         "selected_filter": selected_filter,
