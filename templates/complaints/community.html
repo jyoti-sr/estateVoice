@@ -66,7 +66,7 @@
       <a class="{% if selected_filter == 'closed' %}active{% endif %}" href="?status=closed">Closed</a>
     </nav>
   </div>
-  {% if user.is_authenticated and not is_management_user and not is_dgm_user %}
+  {% if user.is_authenticated %}
     <form class="resident-banner" method="get" action="{% url 'resident_directory' %}">
       <strong>Find resident</strong>
       <input name="q" placeholder="Username">
