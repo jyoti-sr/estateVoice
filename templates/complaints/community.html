@@ -17,11 +17,11 @@
   .issue-filters a { padding: .35rem .65rem; color: #426260; font-size: .8rem; text-decoration: none; border: 1px solid #d7e4e1; border-radius: 20px; }
   .issue-filters a.active { color: #fff; background: var(--teal); border-color: var(--teal); }
   .feed { max-width: 560px; }
-  .community-layout { display: grid; grid-template-columns: minmax(0, 560px) 210px; gap: 1rem; align-items: start; }
-  .management-sidebar { padding: .7rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
-  .management-sidebar summary { color: var(--teal-dark); font-size: .85rem; font-weight: 750; cursor: pointer; }
-  .management-member { padding: .45rem 0; font-size: .8rem; border-top: 1px solid var(--line); }
-  .management-member:first-of-type { margin-top: .5rem; }
+  .community-layout { display: block; }
+  .director-sidebar { position: fixed; top: 6.3rem; right: 1.5rem; z-index: 9; width: 220px; padding: .7rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 3px 12px rgba(6, 76, 74, .08); }
+  .director-sidebar summary { color: var(--teal-dark); font-size: .85rem; font-weight: 750; cursor: pointer; }
+  .director-member { padding: .45rem 0; font-size: .8rem; border-top: 1px solid var(--line); }
+  .director-member:first-of-type { margin-top: .5rem; }
   .feed .post { margin-bottom: 3.5rem; }
   .post { padding: 0; overflow: hidden; scroll-margin-top: 1rem; }
   .post-head { display: flex; align-items: center; gap: .55rem; padding: .75rem .85rem .4rem; }
@@ -57,7 +57,7 @@
   .comment-form textarea { min-height: 55px; margin: .1rem 0 .45rem; }
   .track-event { padding: .45rem 0; border-top: 1px solid #e7efed; }
   .track-event:first-child { padding-top: 0; border-top: 0; }
-  @media (max-width: 800px) { .community-layout { grid-template-columns: 1fr; } .management-sidebar { max-width: 560px; } }
+  @media (max-width: 800px) { .director-sidebar { position: static; width: auto; max-width: 560px; margin: 0 0 1rem; } }
   @media (max-width: 680px) { .page-heading { flex-direction: column; } .community-heading { margin-left: 0; } .resident-banner { width: 100%; transform: none; } }
 </style>
 
@@ -88,10 +88,10 @@
       <article id="issue-{{ issue.pk }}" class="card post">
         <header class="post-head">
           <div class="avatar">
-            {% if issue.raised_by and is_management_user or issue.show_author and issue.raised_by %}{{ issue.raised_by.username|slice:':1'|upper }}{% else %}E{% endif %}
+            {% if issue.raised_by and is_director_user or issue.show_author and issue.raised_by %}{{ issue.raised_by.username|slice:':1'|upper }}{% else %}E{% endif %}
           </div>
           <div class="post-meta">
-            <strong>{% if issue.raised_by and is_management_user or issue.show_author and issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Estate resident{% endif %}</strong>
+            <strong>{% if issue.raised_by and is_director_user or issue.show_author and issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Estate resident{% endif %}</strong>
             {{ issue.created_at|timesince }} ago · {{ issue.area }}
           </div>
           <span class="status">{{ issue.get_status_display }}</span>
@@ -123,7 +123,7 @@
             <button type="button" onclick="showPostPanel('{{ issue.pk }}', 'comments')">💬 Comment</button>
             <button type="button" onclick="showPostPanel('{{ issue.pk }}', 'track')">⌁ Track issue</button>
             <form method="post" action="{% url 'share_community_issue' issue.pk %}" onsubmit="shareIssue(event, '{{ issue.pk }}', '{{ issue.title|escapejs }}')">{% csrf_token %}<button>↗ Share</button></form>
-            <form method="post" action="{% url 'report_community_issue' issue.pk %}" onsubmit="return confirm('Report this post to management?');">{% csrf_token %}<button>⚑ Report</button></form>
+            <form method="post" action="{% url 'report_community_issue' issue.pk %}" onsubmit="return confirm('Report this post to Directors?');">{% csrf_token %}<button>⚑ Report</button></form>
           </div>
         {% endif %}
         <span id="share-feedback-{{ issue.pk }}" class="share-feedback" aria-live="polite"></span>
@@ -150,7 +150,7 @@
         </section>
         <section id="track-{{ issue.pk }}" class="issue-tracker">
           <div class="track-event"><strong>Issue posted</strong><br>{{ issue.created_at|date:'d M Y, H:i' }}</div>
-          {% if issue.picked_at %}<div class="track-event"><strong>Picked up</strong><br>{{ issue.picked_at|date:'d M Y, H:i' }}{% if issue.assigned_to %} by {{ issue.assigned_to.username }}{% endif %} · {{ issue.days_in_progress }} day{{ issue.days_in_progress|pluralize }} in progress</div>{% else %}<div class="track-event"><strong>Waiting for Management</strong><br>This issue has not been picked up yet.</div>{% endif %}
+          {% if issue.picked_at %}<div class="track-event"><strong>Picked up</strong><br>{{ issue.picked_at|date:'d M Y, H:i' }}{% if issue.assigned_to %} by {{ issue.assigned_to.username }}{% endif %} · {{ issue.days_in_progress }} day{{ issue.days_in_progress|pluralize }} in progress</div>{% else %}<div class="track-event"><strong>Waiting for Directors</strong><br>This issue has not been picked up yet.</div>{% endif %}
           {% for update in issue.updates.all %}<div class="track-event"><strong>{{ update.get_status_display }}</strong><br>{{ update.message }}<br><small>{{ update.created_at|date:'d M Y, H:i' }}</small></div>{% endfor %}
           {% if issue.closed_at %}<div class="track-event"><strong>Closed</strong><br>{{ issue.closed_at|date:'d M Y, H:i' }}</div>{% endif %}
         </section>
@@ -168,13 +168,13 @@
     <p>No community issues have been published yet.</p>
   {% endif %}
 </div>
-<aside class="management-sidebar">
+<aside class="director-sidebar">
   <details>
-    <summary>Management members</summary>
-    {% for membership in management_members %}
-      <div class="management-member">{{ membership.user.get_full_name|default:membership.user.username }}</div>
+    <summary>Director members</summary>
+    {% for membership in director_members %}
+      <div class="director-member">{{ membership.user.get_full_name|default:membership.user.username }}</div>
     {% empty %}
-      <div class="management-member">No Management members yet.</div>
+      <div class="director-member">No Director members yet.</div>
     {% endfor %}
   </details>
 </aside>

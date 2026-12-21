@@ -63,7 +63,7 @@ class StaffCaseUpdateForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["assigned_to"].queryset = get_user_model().objects.filter(
-            Q(groups__name="Management") | Q(groups__name="DGM") | Q(is_staff=True)
+            Q(groups__name="Director") | Q(groups__name="DGM") | Q(is_staff=True)
         ).distinct().order_by("username")
 
 

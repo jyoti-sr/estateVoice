@@ -1,18 +1,30 @@
+import logging
+
 from django.db.models import Q
 from .models import DirectMessage, EstateMembership, ResidentConnection
 
 
+logger = logging.getLogger(__name__)
+
+
 def estatevoice_navigation(request):
     if not request.user.is_authenticated:
-        return {"is_management_user": False, "is_dgm_user": False, "unread_notification_count": 0, "unread_message_count": 0, "message_contacts": []}
+        return {"is_director_user": False, "is_dgm_user": False, "unread_notification_count": 0, "unread_message_count": 0, "message_contacts": []}
     membership = EstateMembership.objects.filter(user=request.user, estate_id=request.session.get("active_estate_id"), status=EstateMembership.Status.APPROVED).select_related("estate").first()
     if membership:
-        # Never overwrite an estate role with Resident from the old group.
-        legacy_management = request.user.groups.filter(name__iexact="Management").exists()
-        if legacy_management and membership.role != EstateMembership.Role.MANAGEMENT:
-            membership.role = EstateMembership.Role.MANAGEMENT
+        # Never overwrite an estate role with Resident from the Director group.
+        has_director_group = request.user.groups.filter(name__iexact="Director").exists()
+        if has_director_group and membership.role != EstateMembership.Role.DIRECTOR:
+            previous_role = membership.role
+            membership.role = EstateMembership.Role.DIRECTOR
             membership.save(update_fields=["role", "updated_at"])
-    is_management = bool(membership and membership.role == EstateMembership.Role.MANAGEMENT)
+            logger.info(
+                "event=director_role_synced user_id=%s estate_id=%s previous_role=%s source=navigation",
+                request.user.pk,
+                membership.estate_id,
+                previous_role,
+            )
+    is_director = bool(membership and membership.role == EstateMembership.Role.DIRECTOR)
     is_dgm = False
     connections = ResidentConnection.objects.filter(
         Q(sender=request.user) | Q(recipient=request.user), status=ResidentConnection.Status.ACCEPTED
@@ -28,7 +40,7 @@ def estatevoice_navigation(request):
                 Q(sender=request.user, recipient=active_partner) | Q(sender=active_partner, recipient=request.user)
             ).select_related("sender")
     return {
-        "is_management_user": is_management,
+        "is_director_user": is_director,
         "is_dgm_user": is_dgm,
         "active_estate_name": membership.estate.name if membership else None,
         "unread_notification_count": request.user.estatevoice_notifications.filter(is_read=False).exclude(title="New direct message").count(),

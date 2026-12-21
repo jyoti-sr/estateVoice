@@ -29,7 +29,7 @@ class Estate(models.Model):
 class EstateMembership(models.Model):
     class Role(models.TextChoices):
         RESIDENT = "resident", "Resident"
-        MANAGEMENT = "management", "Management"
+        DIRECTOR = "director", "Director"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"

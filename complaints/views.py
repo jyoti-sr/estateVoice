@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
@@ -12,18 +14,28 @@ from .forms import CommentForm, ComplaintForm, CommunityIssueForm, DirectMessage
 from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, ResidentConnection, ResidentProfile
 
 
+logger = logging.getLogger(__name__)
+
+
 def active_membership(request):
     estate_id = request.session.get("active_estate_id")
     membership = EstateMembership.objects.filter(
         user=request.user, status=EstateMembership.Status.APPROVED, estate_id=estate_id
     ).select_related("estate").first()
     if membership:
-        # The estate membership is authoritative. The legacy group may restore
-        # an old management account, but it must never demote anyone.
-        legacy_management = request.user.groups.filter(name__iexact="Management").exists()
-        if legacy_management and membership.role != EstateMembership.Role.MANAGEMENT:
-            membership.role = EstateMembership.Role.MANAGEMENT
+        # The estate membership is authoritative. The Director group may restore
+        # a Director account, but it must never demote anyone.
+        has_director_group = request.user.groups.filter(name__iexact="Director").exists()
+        if has_director_group and membership.role != EstateMembership.Role.DIRECTOR:
+            previous_role = membership.role
+            membership.role = EstateMembership.Role.DIRECTOR
             membership.save(update_fields=["role", "updated_at"])
+            logger.info(
+                "event=director_role_synced user_id=%s estate_id=%s previous_role=%s",
+                request.user.pk,
+                membership.estate_id,
+                previous_role,
+            )
         # Safe legacy backfill: before multi-estate support, records had no estate.
         # Only attach them automatically while a single estate exists.
         if Estate.objects.count() == 1:
@@ -34,7 +46,7 @@ def active_membership(request):
 
 def is_case_worker(user, estate=None):
     if estate:
-        return EstateMembership.objects.filter(user=user, estate=estate, status=EstateMembership.Status.APPROVED, role=EstateMembership.Role.MANAGEMENT).exists()
+        return EstateMembership.objects.filter(user=user, estate=estate, status=EstateMembership.Status.APPROVED, role=EstateMembership.Role.DIRECTOR).exists()
     return False
 
 
@@ -49,6 +61,7 @@ class EstateLoginView(LoginView):
         # Each login starts at estate selection; access is granted only after a choice.
         self.request.session.pop("active_estate_id", None)
         self.request.session.pop("active_message_partner_id", None)
+        logger.info("event=login_succeeded user_id=%s", form.get_user().pk)
         return super().form_valid(form)
 
 
@@ -93,9 +106,17 @@ def staff_required(view):
     def wrapped(request, *args, **kwargs):
         membership = active_membership(request)
         if not membership:
+            logger.warning("event=director_access_denied reason=no_active_membership user_id=%s", request.user.pk)
             return redirect("estate_home")
-        if membership.role != EstateMembership.Role.MANAGEMENT:
-            return HttpResponseForbidden("This area is for Management users only.")
+        if membership.role != EstateMembership.Role.DIRECTOR:
+            logger.warning(
+                "event=director_access_denied reason=wrong_role user_id=%s estate_id=%s role=%s",
+                request.user.pk,
+                membership.estate_id,
+                membership.role,
+            )
+            return HttpResponseForbidden("This area is for Directors only.")
+        logger.debug("event=director_access_granted user_id=%s estate_id=%s", request.user.pk, membership.estate_id)
         request.active_membership = membership
         request.estate = membership.estate
         return view(request, *args, **kwargs)
@@ -108,7 +129,7 @@ def resident_required(view):
         if not membership:
             return redirect("estate_home")
         if membership.role != EstateMembership.Role.RESIDENT:
-            return HttpResponseForbidden("Resident actions are not available to Management accounts.")
+            return HttpResponseForbidden("Resident actions are not available to Director accounts.")
         request.active_membership = membership
         request.estate = membership.estate
         return view(request, *args, **kwargs)
@@ -140,15 +161,16 @@ def create_estate(request):
     form = EstateForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         estate = form.save()
-        # The person establishing an estate is its first Management member.
+        # The person establishing an estate is its first Director.
         EstateMembership.objects.create(
             estate=estate,
             user=request.user,
-            role=EstateMembership.Role.MANAGEMENT,
+            role=EstateMembership.Role.DIRECTOR,
             status=EstateMembership.Status.APPROVED,
         )
         request.session["active_estate_id"] = estate.pk
-        messages.success(request, f"{estate.name} was created. You are its first Management member.")
+        logger.info("event=estate_created user_id=%s estate_id=%s", request.user.pk, estate.pk)
+        messages.success(request, f"{estate.name} was created. You are its first Director.")
         return redirect("community_issues")
     return render(request, "complaints/create_estate.html", {"form": form})
 
@@ -158,13 +180,14 @@ def create_estate(request):
 def request_estate_join(request, pk):
     estate = get_object_or_404(Estate, pk=pk)
     membership, created = EstateMembership.objects.get_or_create(estate=estate, user=request.user)
-    is_management_user = request.user.groups.filter(name__iexact="Management").exists()
-    if is_management_user:
-        membership.role = EstateMembership.Role.MANAGEMENT
+    is_director_user = request.user.groups.filter(name__iexact="Director").exists()
+    if is_director_user:
+        membership.role = EstateMembership.Role.DIRECTOR
         membership.status = EstateMembership.Status.APPROVED
         membership.save(update_fields=["role", "status", "updated_at"])
         request.session["active_estate_id"] = estate.pk
-        messages.success(request, f"Management access to {estate.name} is active.")
+        logger.info("event=director_join_approved user_id=%s estate_id=%s", request.user.pk, estate.pk)
+        messages.success(request, f"Director access to {estate.name} is active.")
         return redirect("community_issues")
     if not created and membership.status == EstateMembership.Status.REJECTED:
         membership.status = EstateMembership.Status.PENDING
@@ -173,6 +196,7 @@ def request_estate_join(request, pk):
     estate_members = estate.memberships.filter(status=EstateMembership.Status.APPROVED).exclude(user=request.user).select_related("user")
     Notification.objects.bulk_create([Notification(recipient=item.user, estate=estate, title="Estate join request", message=f"{request.user.username} requested to join {estate.name}.", link=reverse("estate_join_requests")) for item in estate_members])
     messages.success(request, f"Join request sent for {estate.name}.")
+    logger.info("event=estate_join_requested user_id=%s estate_id=%s membership_created=%s", request.user.pk, estate.pk, created)
     return redirect("estate_home")
 
 
@@ -204,7 +228,7 @@ def respond_estate_join_request(request, pk, response):
 
 def resident_queryset():
     return get_user_model().objects.filter(is_active=True, is_staff=False).exclude(
-        groups__name__in=["Management", "DGM"]
+        groups__name__in=["Director", "DGM"]
     ).distinct()
 
 
@@ -234,17 +258,17 @@ def community_issues(request):
     my_reactions = {}
     if request.user.is_authenticated:
         my_reactions = {r.issue_id: r.kind for r in CommunityReaction.objects.filter(user=request.user, issue__in=issues)}
-    management_members = EstateMembership.objects.filter(
+    director_members = EstateMembership.objects.filter(
         estate=request.estate,
         status=EstateMembership.Status.APPROVED,
-        role=EstateMembership.Role.MANAGEMENT,
+        role=EstateMembership.Role.DIRECTOR,
     ).select_related("user").order_by("user__first_name", "user__last_name", "user__username")
     return render(request, "complaints/community.html", {
         "issues": issues,
         "comment_form": CommentForm(),
         "my_reactions": my_reactions,
         "selected_filter": selected_filter,
-        "management_members": management_members,
+        "director_members": director_members,
     })
 
 
@@ -278,7 +302,7 @@ def raise_community_issue(request):
         recipients = get_user_model().objects.filter(
             estate_memberships__estate=request.estate,
             estate_memberships__status=EstateMembership.Status.APPROVED,
-            estate_memberships__role=EstateMembership.Role.MANAGEMENT,
+            estate_memberships__role=EstateMembership.Role.DIRECTOR,
         ).exclude(pk=request.user.pk).distinct()
         Notification.objects.bulk_create([
             Notification(
@@ -330,7 +354,7 @@ def complaint_detail(request, pk):
     if not membership:
         return redirect("estate_home")
     complaint = get_object_or_404(Complaint.objects.prefetch_related("updates__author"), pk=pk, estate=membership.estate)
-    if complaint.raised_by_id != request.user.id and membership.role != EstateMembership.Role.MANAGEMENT:
+    if complaint.raised_by_id != request.user.id and membership.role != EstateMembership.Role.DIRECTOR:
         raise Http404("Case not found")  # Does not disclose that a private case exists.
     return render(request, "complaints/complaint_detail.html", {"complaint": complaint})
 
@@ -430,7 +454,7 @@ def report_community_issue(request, pk):
         managers = get_user_model().objects.filter(
             estate_memberships__estate=request.estate,
             estate_memberships__status=EstateMembership.Status.APPROVED,
-            estate_memberships__role=EstateMembership.Role.MANAGEMENT,
+            estate_memberships__role=EstateMembership.Role.DIRECTOR,
         ).exclude(pk=request.user.pk).distinct()
         Notification.objects.bulk_create([
             Notification(
@@ -442,7 +466,7 @@ def report_community_issue(request, pk):
             )
             for manager in managers
         ])
-    messages.info(request, "Thanks. Management has been asked to review this post." if created else "You already reported this post.")
+    messages.info(request, "Thanks. Directors have been asked to review this post." if created else "You already reported this post.")
     return redirect("community_issues")
 
 
@@ -499,7 +523,7 @@ def mark_notifications_read(request):
 
 @staff_required
 def staff_dashboard(request):
-    is_dgm_only = request.user.groups.filter(name="DGM").exists() and not request.user.groups.filter(name="Management").exists() and not request.user.is_staff
+    is_dgm_only = request.user.groups.filter(name="DGM").exists() and not request.user.groups.filter(name="Director").exists() and not request.user.is_staff
     cases = Complaint.objects.filter(estate=request.estate).select_related("raised_by", "assigned_to")
     if is_dgm_only:
         cases = cases.filter(Q(status="escalated") | Q(assigned_to=request.user))
@@ -539,7 +563,7 @@ def staff_dashboard(request):
 @staff_required
 def staff_case_detail(request, pk):
     complaint = get_object_or_404(Complaint.objects.select_related("raised_by", "assigned_to").prefetch_related("updates__author"), pk=pk, estate=request.estate)
-    is_dgm_only = request.user.groups.filter(name="DGM").exists() and not request.user.groups.filter(name="Management").exists() and not request.user.is_staff
+    is_dgm_only = request.user.groups.filter(name="DGM").exists() and not request.user.groups.filter(name="Director").exists() and not request.user.is_staff
     if is_dgm_only and complaint.status != "escalated" and complaint.assigned_to_id != request.user.id:
         raise Http404("Case not found")
     if request.method == "POST":
@@ -596,7 +620,7 @@ def staff_community_issue_detail(request, pk):
             if issue.raised_by_id and issue.raised_by_id != request.user.id:
                 Notification.objects.create(
                     recipient=issue.raised_by,
-                    title="Management updated your issue",
+                    title="Director updated your issue",
                     message=f"{issue.title}: {issue.get_status_display()}.",
                     link=f"{reverse('community_issues')}#issue-{issue.pk}",
                 )
