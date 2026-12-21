@@ -94,7 +94,7 @@
           </div>
           <div class="post-meta">
             <strong>{% if issue.show_author and issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Estate resident{% endif %}</strong>
-            {{ issue.created_at|timesince }} ago · {{ issue.area }}
+            {{ issue.reference }} · {{ issue.created_at|timesince }} ago · {{ issue.area }}
           </div>
           <span class="status">{{ issue.get_status_display }}</span>
           {% if issue.raised_by_id == user.id %}

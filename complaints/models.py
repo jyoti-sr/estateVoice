@@ -141,6 +141,10 @@ class CommunityIssue(models.Model):
         return self.title
 
     @property
+    def reference(self):
+        return f"CI-{self.pk:05d}"
+
+    @property
     def likes_count(self):
         return self.reactions.filter(kind=CommunityReaction.Kind.LIKE).count()
 
