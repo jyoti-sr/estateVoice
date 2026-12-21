@@ -27,6 +27,22 @@ class CaseAndEstateSecurityTests(TestCase):
         response = self.client.get(reverse("resident_directory"), {"q": self.other.username})
         self.assertNotContains(response, self.other.username)
 
+    def test_directory_searches_first_name_last_name_and_username(self):
+        colleague = get_user_model().objects.create_user(
+            "estate-neighbour",
+            first_name="Ada",
+            last_name="Lovelace",
+            password="safe-password-123",
+        )
+        EstateMembership.objects.create(user=colleague, estate=self.estate, status="approved")
+        self.client.force_login(self.user)
+        session = self.client.session
+        session["active_estate_id"] = self.estate.pk
+        session.save()
+        for search_term in ("Ada", "Lovelace", "estate-neighbour"):
+            response = self.client.get(reverse("resident_directory"), {"q": search_term})
+            self.assertContains(response, colleague.username)
+
     def test_connection_request_to_other_estate_is_not_found(self):
         self.client.force_login(self.user)
         session = self.client.session

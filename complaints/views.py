@@ -747,7 +747,11 @@ def resident_directory(request):
     query = request.GET.get("q", "").strip()
     residents = connectable_user_queryset(request.estate).exclude(pk=request.user.pk)
     if query:
-        residents = residents.filter(username__icontains=query)[:20]
+        residents = residents.filter(
+            Q(username__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+        )[:20]
     else:
         residents = residents.none()
     connections = ResidentConnection.objects.filter(Q(sender=request.user) | Q(recipient=request.user), estate=request.estate)

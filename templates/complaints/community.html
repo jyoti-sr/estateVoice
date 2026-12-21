@@ -77,7 +77,7 @@
   {% if user.is_authenticated %}
     <form class="resident-banner" method="get" action="{% url 'resident_directory' %}">
       <strong>Find resident</strong>
-      <input name="q" placeholder="Username">
+      <input name="q" placeholder="Name, surname, or username">
       <button>Search</button>
     </form>
   {% endif %}
