@@ -310,6 +310,23 @@ def resident_required(view):
     return login_required(wrapped)
 
 
+def resident_or_director_required(view):
+    """Allow personal case actions for residents and Directors in their active estate."""
+    def wrapped(request, *args, **kwargs):
+        membership = active_membership(request)
+        if not membership:
+            return redirect("estate_home")
+        if membership.role not in {
+            EstateMembership.Role.RESIDENT,
+            EstateMembership.Role.DIRECTOR,
+        }:
+            return HttpResponseForbidden("Personal case actions are not available to this account.")
+        request.active_membership = membership
+        request.estate = membership.estate
+        return view(request, *args, **kwargs)
+    return login_required(wrapped)
+
+
 def estate_required(view):
     def wrapped(request, *args, **kwargs):
         membership = active_membership(request)
@@ -478,7 +495,7 @@ def community_issues(request):
     })
 
 
-@resident_required
+@resident_or_director_required
 def dashboard(request):
     return render(request, "complaints/dashboard.html", {
         "my_complaints": Complaint.objects.filter(raised_by=request.user, estate=request.estate),
@@ -489,7 +506,7 @@ def dashboard(request):
     })
 
 
-@resident_required
+@resident_or_director_required
 def raise_complaint(request):
     form = ComplaintForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -502,7 +519,7 @@ def raise_complaint(request):
     return render(request, "complaints/raise_complaint.html", {"form": form})
 
 
-@resident_required
+@resident_or_director_required
 def edit_complaint(request, pk):
     complaint = get_object_or_404(
         Complaint,
@@ -518,7 +535,7 @@ def edit_complaint(request, pk):
     return render(request, "complaints/edit_complaint.html", {"form": form, "complaint": complaint})
 
 
-@resident_required
+@resident_or_director_required
 @require_POST
 def delete_complaint(request, pk):
     complaint = get_object_or_404(
@@ -532,7 +549,7 @@ def delete_complaint(request, pk):
     return redirect("dashboard")
 
 
-@resident_required
+@resident_or_director_required
 def raise_community_issue(request):
     form = CommunityIssueForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():

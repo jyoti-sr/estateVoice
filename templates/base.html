@@ -30,6 +30,9 @@
       <a href="{% url 'estate_join_requests' %}">Join requests</a>
       <a href="{% url 'staff_dashboard' %}">Staff dashboard</a>
       <a href="{% url 'staff_notifications' %}">Staff notifications{% if unread_notification_count %}<span class="nav-badge">{{ unread_notification_count }}</span>{% endif %}</a>
+      <a href="{% url 'raise_community_issue' %}">Raise community issue</a>
+      <a href="{% url 'dashboard' %}">My cases</a>
+      <a href="{% url 'raise_complaint' %}">Raise private case</a>
       <a href="{% url 'resident_connections' %}">Connections & messages{% if unread_message_count %}<span class="nav-badge">{{ unread_message_count }}</span>{% endif %}</a>
     {% else %}
       <a href="{% url 'raise_community_issue' %}">Raise community issue</a>

@@ -50,3 +50,20 @@ class CaseAndEstateSecurityTests(TestCase):
         session.save()
         response = self.client.post(reverse("send_connection_request", args=[self.other.pk]))
         self.assertEqual(response.status_code, 404)
+
+    def test_director_can_open_personal_case_pages(self):
+        director = get_user_model().objects.create_user("director", password="safe-password-123")
+        EstateMembership.objects.create(
+            user=director,
+            estate=self.estate,
+            role=EstateMembership.Role.DIRECTOR,
+            status=EstateMembership.Status.APPROVED,
+        )
+        self.client.force_login(director)
+        session = self.client.session
+        session["active_estate_id"] = self.estate.pk
+        session.save()
+
+        for name in ("dashboard", "raise_complaint", "raise_community_issue"):
+            response = self.client.get(reverse(name))
+            self.assertEqual(response.status_code, 200)
