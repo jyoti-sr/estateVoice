@@ -25,4 +25,16 @@
   {% endfor %}
   <p><a href="{% url 'resident_connections' %}">Manage connections</a></p>
 </section>
+<script>
+  window.addEventListener('load', () => {
+    const heading = document.querySelector('.global-chat-body h3');
+    if (!heading) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '← Back to connections';
+    button.style.cssText = 'margin:0 0 .45rem;padding:.3rem .45rem;font-size:.7rem;background:#e8f1ef;color:#064c4a';
+    button.addEventListener('click', () => window.history.back());
+    heading.before(button);
+  });
+</script>
 {% endblock %}

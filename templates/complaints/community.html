@@ -146,7 +146,7 @@
         <span id="share-feedback-{{ issue.pk }}" class="share-feedback" aria-live="polite"></span>
         <section id="comments-{{ issue.pk }}" class="comments">
           <div id="comment-list-{{ issue.pk }}">
-            {% for comment in issue.comments.all|slice:"-3:" %}
+            {% for comment in issue.comments.all %}
               {% if comment.is_approved %}
                 <div id="comment-{{ comment.pk }}" class="comment">
                   <strong>{{ comment.author.get_full_name|default:comment.author.username }}</strong>
@@ -253,7 +253,6 @@
     const id = form.dataset.asyncComment;
     const list = document.getElementById('comment-list-' + id);
     const item = document.createElement('div'); item.className = 'comment'; item.textContent = data.author + ' ' + data.message; list.append(item);
-    while (list.children.length > 3) list.removeChild(list.firstElementChild);
     const count = document.querySelector('[data-comment-count="' + id + '"]'); count.dataset.commentTotal = data.count; count.textContent = data.count + ' comments · ' + count.dataset.shareCount + ' shares';
     form.reset();
   }));
