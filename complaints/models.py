@@ -31,6 +31,7 @@ class Estate(models.Model):
 class EstateMembership(models.Model):
     class Role(models.TextChoices):
         RESIDENT = "resident", "Resident"
+        MANAGEMENT = "management", "Management"
         DIRECTOR = "director", "Director"
 
     class Status(models.TextChoices):
@@ -56,6 +57,7 @@ class ResidentProfile(models.Model):
         PARKLAND_GARDEN = "parkland_garden", "Parkland Garden"
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="resident_profile")
+    requested_role = models.CharField(max_length=12, choices=EstateMembership.Role.choices, default=EstateMembership.Role.RESIDENT)
     house_lane = models.CharField(max_length=50, choices=HouseLane.choices, blank=True)
     house_number = models.CharField(max_length=50)
     privacy_consent_at = models.DateTimeField(null=True, blank=True)
@@ -75,6 +77,15 @@ class PasswordResetOTP(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class RegistrationEmailVerification(models.Model):
+    email = models.EmailField(unique=True)
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    verified_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class Complaint(models.Model):

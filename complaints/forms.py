@@ -2,13 +2,14 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import get_user_model
 from django.db.models import Q
-from .models import Complaint, CommunityComment, CommunityIssue, DirectMessage, Estate, ResidentProfile, Status
+from .models import Complaint, CommunityComment, CommunityIssue, DirectMessage, Estate, EstateMembership, ResidentProfile, Status
 
 
 class ResidentRegistrationForm(UserCreationForm):
     first_name = forms.CharField(max_length=150)
     last_name = forms.CharField(max_length=150)
     email = forms.EmailField()
+    requested_role = forms.ChoiceField(choices=EstateMembership.Role.choices, label="Role requested")
     house_lane = forms.ChoiceField(
         choices=ResidentProfile.HouseLane.choices,
         label="House lane",
@@ -22,7 +23,10 @@ class ResidentRegistrationForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         fields = ("first_name", "last_name", "house_lane", "house_number", "email", "username", "password1", "password2")
 
-    field_order = ("first_name", "last_name", "house_lane", "house_number", "email", "username", "password1", "password2")
+    field_order = ("first_name", "last_name", "house_lane", "house_number", "email", "requested_role", "username", "password1", "password2")
+
+    def clean_email(self):
+        return self.cleaned_data["email"].strip().lower()
 
 
 class UserProfileForm(forms.ModelForm):
@@ -101,6 +105,13 @@ class EstateForm(forms.ModelForm):
 
 class PasswordResetRequestForm(forms.Form):
     email = forms.EmailField(label="Email address")
+
+
+class RegistrationEmailRequestForm(forms.Form):
+    email = forms.EmailField(label="Email address")
+
+    def clean_email(self):
+        return self.cleaned_data["email"].strip().lower()
 
 
 class PasswordResetOTPForm(forms.Form):

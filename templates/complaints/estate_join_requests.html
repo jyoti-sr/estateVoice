@@ -23,7 +23,7 @@
     <article class="card join-request">
       <div>
         <strong>{{ membership.user.username }}</strong>
-        <p>Requested access to this estate.</p>
+        <p>Requested {{ membership.get_role_display }} access to this estate.</p>
       </div>
       <div class="join-actions">
         <form method="post" action="{% url 'respond_estate_join_request' membership.pk 'approve' %}">

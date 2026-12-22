@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="register-page">
+  <h1>Enter verification code</h1>
+  <p>We sent a 6-digit code to {{ email }}. It expires in 10 minutes.</p>
+  <form class="card register-card" method="post">{% csrf_token %}{{ form.as_p }}<button>Verify email</button><p><a href="{% url 'registration_email_request' %}">Use a different email</a></p></form>
+</section>
+{% endblock %}

@@ -78,6 +78,7 @@
     font-size: .7rem;
     font-weight: 700
   }
+  .tag.rejected { background: #fbe7e7; color: #983333; }
 </style>
 <div class="estates">
   <div class="estate-top">
@@ -113,6 +114,17 @@
       <h2>{{ membership.estate.name }}</h2>
       <p>Waiting for existing estate members.</p>
     </div><span class="tag">Pending</span>
+  </article>
+  {% endfor %}
+  {% endif %}
+  {% if rejected %}
+  <h2>Past requests</h2>
+  {% for membership in rejected %}<article id="estate-{{ membership.estate.pk }}" class="card estate-card">
+    <div>
+      <h2>{{ membership.estate.name }}</h2>
+      <p>Your previous request was declined on {{ membership.updated_at|date:'d M Y' }}. You can send a new request.</p>
+    </div>
+    <form method="post" action="{% url 'request_estate_join' membership.estate.pk %}">{% csrf_token %}<button>Request again</button></form>
   </article>
   {% endfor %}
   {% endif %}

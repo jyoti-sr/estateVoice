@@ -17,8 +17,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .forms import CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, ResidentProfileForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm, UserProfileForm
-from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, ResidentConnection, ResidentProfile
+from .forms import CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, RegistrationEmailRequestForm, ResidentProfileForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm, UserProfileForm
+from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, RegistrationEmailVerification, ResidentConnection, ResidentProfile
 
 
 logger = logging.getLogger(__name__)
@@ -201,22 +201,76 @@ def profile(request):
 def register(request):
     if request.user.is_authenticated:
         return redirect("estate_home")
-    form = ResidentRegistrationForm(request.POST or None)
+    verified_email = request.session.get("registration_verified_email")
+    if not verified_email:
+        messages.info(request, "Verify your email address before creating an account.")
+        return redirect("registration_email_request")
+    form = ResidentRegistrationForm(request.POST or None, initial={"email": verified_email})
     if request.method == "POST" and not request.session.get("registration_consent_accepted"):
         form.add_error(None, "Please read and agree to the Applicant Data Consent before registering.")
     if request.method == "POST" and form.is_valid():
-        user = form.save()
-        ResidentProfile.objects.create(
-            user=user,
-            house_lane=form.cleaned_data["house_lane"],
-            house_number=form.cleaned_data["house_number"],
-            privacy_consent_at=timezone.now(),
-            privacy_notice_version="v1",
-        )
-        login(request, user)
-        messages.success(request, "Your resident account has been created. Select an estate to request access.")
-        return redirect("estate_home")
+        if form.cleaned_data["email"] != verified_email:
+            form.add_error("email", "Use the email address you verified.")
+        elif get_user_model().objects.filter(email__iexact=verified_email).exists():
+            form.add_error("email", "An account already exists for this email address.")
+        else:
+            verification = RegistrationEmailVerification.objects.filter(email=verified_email, verified_at__isnull=False).first()
+            if not verification:
+                form.add_error("email", "Verify your email address again to continue.")
+            else:
+                user = form.save()
+                ResidentProfile.objects.create(
+                    user=user,
+                    requested_role=form.cleaned_data["requested_role"],
+                    house_lane=form.cleaned_data["house_lane"],
+                    house_number=form.cleaned_data["house_number"],
+                    privacy_consent_at=timezone.now(),
+                    privacy_notice_version="v1",
+                )
+                verification.delete()
+                request.session.pop("registration_verified_email", None)
+                login(request, user)
+                messages.success(request, "Your resident account has been created. Select an estate to request access.")
+                return redirect("estate_home")
     return render(request, "registration/register.html", {"form": form})
+
+
+def registration_email_request(request):
+    form = RegistrationEmailRequestForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        email = form.cleaned_data["email"]
+        if get_user_model().objects.filter(email__iexact=email).exists():
+            form.add_error("email", "An account already exists for this email address.")
+        else:
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            RegistrationEmailVerification.objects.update_or_create(
+                email=email,
+                defaults={"code_hash": make_password(code), "expires_at": timezone.now() + timedelta(minutes=10), "verified_at": None, "attempts": 0},
+            )
+            request.session["registration_email_pending"] = email
+            send_mail("Your EstateVoice registration code", f"Your verification code is {code}. It expires in 10 minutes.", None, [email])
+            return redirect("registration_email_verify")
+    return render(request, "registration/registration_email_request.html", {"form": form})
+
+
+def registration_email_verify(request):
+    email = request.session.get("registration_email_pending")
+    if not email:
+        return redirect("registration_email_request")
+    form = PasswordResetOTPForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        verification = RegistrationEmailVerification.objects.filter(email=email, verified_at__isnull=True).first()
+        if verification and verification.expires_at > timezone.now() and verification.attempts < 5 and check_password(form.cleaned_data["code"], verification.code_hash):
+            verification.verified_at = timezone.now()
+            verification.save(update_fields=["verified_at"])
+            request.session["registration_verified_email"] = email
+            request.session.pop("registration_email_pending", None)
+            return redirect("register")
+        if verification:
+            verification.attempts += 1
+            verification.save(update_fields=["attempts"])
+        form.add_error("code", "That verification code is not valid or has expired.")
+    return render(request, "registration/registration_email_verify.html", {"form": form, "email": email})
 
 
 def registration_consent(request):
@@ -278,9 +332,11 @@ def estate_required(view):
 def estate_home(request):
     memberships = EstateMembership.objects.filter(user=request.user).select_related("estate")
     joined = memberships.filter(status=EstateMembership.Status.APPROVED)
+    pending = memberships.filter(status=EstateMembership.Status.PENDING)
+    rejected = memberships.filter(status=EstateMembership.Status.REJECTED)
     requested_ids = set(memberships.values_list("estate_id", flat=True))
     available_estates = Estate.objects.exclude(id__in=requested_ids)
-    return render(request, "complaints/estate_home.html", {"joined": joined, "pending": memberships.filter(status=EstateMembership.Status.PENDING), "available_estates": available_estates, "all_estates": Estate.objects.all()})
+    return render(request, "complaints/estate_home.html", {"joined": joined, "pending": pending, "rejected": rejected, "available_estates": available_estates, "all_estates": Estate.objects.all()})
 
 
 @login_required
@@ -316,13 +372,18 @@ def request_estate_join(request, pk):
         logger.info("event=director_join_approved user_id=%s estate_id=%s", request.user.pk, estate.pk)
         messages.success(request, f"Director access to {estate.name} is active.")
         return redirect("community_issues")
+    requested_role = getattr(request.user, "resident_profile", None)
+    requested_role = requested_role.requested_role if requested_role else EstateMembership.Role.RESIDENT
+    if created:
+        membership.role = requested_role
+        membership.save(update_fields=["role", "updated_at"])
     if not created and membership.status == EstateMembership.Status.REJECTED:
         membership.status = EstateMembership.Status.PENDING
-        membership.role = EstateMembership.Role.RESIDENT
+        membership.role = requested_role
         membership.save(update_fields=["status", "role", "updated_at"])
     estate_members = estate.memberships.filter(status=EstateMembership.Status.APPROVED).exclude(user=request.user).select_related("user")
     Notification.objects.bulk_create([Notification(recipient=item.user, estate=estate, title="Estate join request", message=f"{request.user.username} requested to join {estate.name}.", link=reverse("estate_join_requests")) for item in estate_members])
-    messages.success(request, f"Join request sent for {estate.name}.")
+    messages.success(request, f"Join request sent again for {estate.name}." if not created else f"Join request sent for {estate.name}.")
     logger.info("event=estate_join_requested user_id=%s estate_id=%s membership_created=%s", request.user.pk, estate.pk, created)
     return redirect("estate_home")
 
@@ -335,16 +396,18 @@ def select_estate(request, pk):
     return redirect("community_issues")
 
 
-@estate_required
+@staff_required
 def estate_join_requests(request):
-    requests = EstateMembership.objects.filter(estate=request.estate, status=EstateMembership.Status.PENDING).select_related("user")
+    requests = EstateMembership.objects.filter(estate=request.estate, status=EstateMembership.Status.PENDING).exclude(role=EstateMembership.Role.DIRECTOR).select_related("user")
     return render(request, "complaints/estate_join_requests.html", {"requests": requests})
 
 
-@estate_required
+@staff_required
 @require_POST
 def respond_estate_join_request(request, pk, response):
     membership = get_object_or_404(EstateMembership, pk=pk, estate=request.estate, status=EstateMembership.Status.PENDING)
+    if membership.role == EstateMembership.Role.DIRECTOR:
+        return HttpResponseForbidden("Director access requests must be approved by an administrator.")
     if response not in {"approve", "reject"}:
         raise Http404("Response not found")
     membership.status = EstateMembership.Status.APPROVED if response == "approve" else EstateMembership.Status.REJECTED
