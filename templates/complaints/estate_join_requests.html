@@ -22,8 +22,13 @@
   {% for membership in requests %}
     <article class="card join-request">
       <div>
-        <strong>{{ membership.user.username }}</strong>
-        <p>Requested {{ membership.get_role_display }} access to this estate.</p>
+        <strong>{{ membership.user.get_full_name|default:membership.user.username }}</strong>
+        <p>Username: {{ membership.user.username }} · Requested {{ membership.get_role_display }} access.</p>
+        {% if membership.user.resident_profile %}
+          <p>House: {{ membership.user.resident_profile.get_house_lane_display }}, {{ membership.user.resident_profile.house_number }}</p>
+        {% else %}
+          <p>House details not provided.</p>
+        {% endif %}
       </div>
       <div class="join-actions">
         <form method="post" action="{% url 'respond_estate_join_request' membership.pk 'approve' %}">

@@ -6,7 +6,7 @@ from django.utils import timezone
 
 
 class Status(models.TextChoices):
-    SUBMITTED = "submitted", "Submitted"
+    SUBMITTED = "submitted", "Open"
     ACKNOWLEDGED = "acknowledged", "Acknowledged"
     ASSIGNED = "assigned", "Assigned"
     IN_PROGRESS = "in_progress", "In progress"

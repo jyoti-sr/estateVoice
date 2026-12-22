@@ -394,7 +394,7 @@ def select_estate(request, pk):
 
 @staff_required
 def estate_join_requests(request):
-    requests = EstateMembership.objects.filter(estate=request.estate, status=EstateMembership.Status.PENDING).exclude(role=EstateMembership.Role.DIRECTOR).select_related("user")
+    requests = EstateMembership.objects.filter(estate=request.estate, status=EstateMembership.Status.PENDING).exclude(role=EstateMembership.Role.DIRECTOR).select_related("user", "user__resident_profile")
     return render(request, "complaints/estate_join_requests.html", {"requests": requests})
 
 

@@ -26,8 +26,8 @@
   {% if user.is_authenticated %}
     <a href="{% url 'profile' %}">My profile</a>
     {% if active_estate_name %}
-    <a href="{% url 'estate_join_requests' %}">Join requests</a>
     {% if is_director_user or is_dgm_user %}
+      <a href="{% url 'estate_join_requests' %}">Join requests</a>
       <a href="{% url 'staff_dashboard' %}">Staff dashboard</a>
       <a href="{% url 'staff_notifications' %}">Staff notifications{% if unread_notification_count %}<span class="nav-badge">{{ unread_notification_count }}</span>{% endif %}</a>
       <a href="{% url 'resident_connections' %}">Connections & messages{% if unread_message_count %}<span class="nav-badge">{{ unread_message_count }}</span>{% endif %}</a>
