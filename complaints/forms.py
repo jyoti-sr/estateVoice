@@ -115,8 +115,13 @@ class StaffCaseUpdateForm(forms.Form):
 
 
 class StaffCommunityIssueUpdateForm(forms.Form):
-    status = forms.ChoiceField(choices=Status.choices)
-    message = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Write an update visible to every resident."}))
+    status = forms.ChoiceField(choices=[
+        (Status.SUBMITTED, "Open"),
+        (Status.IN_PROGRESS, "In progress"),
+        (Status.RESOLVED, "Resolved"),
+        (Status.CLOSED, "Closed"),
+    ])
+    message = forms.CharField(required=True, widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Write a required update visible to every resident."}))
 
 
 class DirectMessageForm(forms.ModelForm):
