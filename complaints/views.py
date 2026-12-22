@@ -377,7 +377,10 @@ def request_estate_join(request, pk):
         membership.status = EstateMembership.Status.PENDING
         membership.role = requested_role
         membership.save(update_fields=["status", "role", "updated_at"])
-    estate_members = estate.memberships.filter(status=EstateMembership.Status.APPROVED).exclude(user=request.user).select_related("user")
+    estate_members = estate.memberships.filter(
+        status=EstateMembership.Status.APPROVED,
+        role=EstateMembership.Role.DIRECTOR,
+    ).exclude(user=request.user).select_related("user")
     Notification.objects.bulk_create([Notification(recipient=item.user, estate=estate, title="Estate join request", message=f"{request.user.username} requested to join {estate.name}.", link=reverse("estate_join_requests")) for item in estate_members])
     messages.success(request, f"Join request sent again for {estate.name}." if not created else f"Join request sent for {estate.name}.")
     logger.info("event=estate_join_requested user_id=%s estate_id=%s membership_created=%s", request.user.pk, estate.pk, created)
@@ -991,14 +994,15 @@ def direct_message_thread(request, pk):
         raise Http404("Conversation not found")
     request.session["active_message_partner_id"] = partner.pk
     messages_in_thread = DirectMessage.objects.filter(
-        Q(sender=request.user, recipient=partner) | Q(sender=partner, recipient=request.user)
+        Q(sender=request.user, recipient=partner) | Q(sender=partner, recipient=request.user), estate=request.estate
     ).select_related("sender")
-    DirectMessage.objects.filter(sender=partner, recipient=request.user, read_at__isnull=True).update(read_at=timezone.now())
+    DirectMessage.objects.filter(sender=partner, recipient=request.user, estate=request.estate, read_at__isnull=True).update(read_at=timezone.now())
     form = DirectMessageForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         message = form.save(commit=False)
         message.sender = request.user
         message.recipient = partner
+        message.estate = request.estate
         message.save()
         return redirect("direct_message_thread", pk=partner.pk)
     return render(request, "complaints/direct_message_thread.html", {"open_message_drawer": True})

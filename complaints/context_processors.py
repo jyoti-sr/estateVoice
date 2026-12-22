@@ -27,7 +27,9 @@ def estatevoice_navigation(request):
     is_director = bool(membership and membership.role == EstateMembership.Role.DIRECTOR)
     is_dgm = False
     connections = ResidentConnection.objects.filter(
-        Q(sender=request.user) | Q(recipient=request.user), status=ResidentConnection.Status.ACCEPTED
+        Q(sender=request.user) | Q(recipient=request.user),
+        estate_id=request.session.get("active_estate_id"),
+        status=ResidentConnection.Status.ACCEPTED,
     ).select_related("sender", "recipient")
     message_contacts = [item.recipient if item.sender_id == request.user.id else item.sender for item in connections]
     active_partner = None
@@ -37,14 +39,15 @@ def estatevoice_navigation(request):
         active_partner = next((contact for contact in message_contacts if contact.pk == active_partner_id), None)
         if active_partner:
             active_messages = DirectMessage.objects.filter(
-                Q(sender=request.user, recipient=active_partner) | Q(sender=active_partner, recipient=request.user)
+                Q(sender=request.user, recipient=active_partner) | Q(sender=active_partner, recipient=request.user),
+                estate_id=request.session.get("active_estate_id"),
             ).select_related("sender")
     return {
         "is_director_user": is_director,
         "is_dgm_user": is_dgm,
         "active_estate_name": membership.estate.name if membership else None,
         "unread_notification_count": request.user.estatevoice_notifications.filter(is_read=False).exclude(title="New direct message").count(),
-        "unread_message_count": DirectMessage.objects.filter(recipient=request.user, read_at__isnull=True).count(),
+        "unread_message_count": DirectMessage.objects.filter(recipient=request.user, estate_id=request.session.get("active_estate_id"), read_at__isnull=True).count(),
         "message_contacts": message_contacts,
         "global_active_message_partner": active_partner,
         "global_active_messages": active_messages,
