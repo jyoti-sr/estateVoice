@@ -59,6 +59,9 @@
   .comment-menu-options { position: absolute; z-index: 2; right: 0; width: 80px; padding: .3rem; background: #fff; border: 1px solid #d7e4e1; border-radius: 7px; }
   .comment-menu-options form { margin: 0; }
   .comment-menu-options button { width: 100%; color: var(--teal-dark); text-align: left; background: transparent; }
+  .comment-actions { display: flex; gap: .45rem; margin-top: .45rem; }
+  .comment-actions form { margin: 0; }
+  .comment-actions button { padding: .2rem .4rem; color: var(--teal-dark); font-size: .72rem; background: #e8f1ef; }
   .comment-form { margin-top: .65rem; padding: .65rem; border: 1px solid #d7e4e1; border-radius: 9px; }
   .comment-form textarea { min-height: 55px; margin: .1rem 0 .45rem; }
   .track-event { padding: .45rem 0; border-top: 1px solid #e7efed; }
@@ -162,7 +165,7 @@
             {% endfor %}
           </div>
           {% if user.is_authenticated %}
-            <form class="comment-form" data-async-comment="{{ issue.pk }}" method="post" action="{% url 'add_community_comment' issue.pk %}">{% csrf_token %}{{ comment_form.message }}<button>Comment</button></form>
+            <form class="comment-form" method="post" action="{% url 'add_community_comment' issue.pk %}">{% csrf_token %}{{ comment_form.message }}<button>Comment</button></form>
           {% endif %}
         </section>
         <section id="track-{{ issue.pk }}" class="issue-tracker">

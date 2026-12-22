@@ -16,8 +16,8 @@ from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
-from .forms import CaseInsensitiveAuthenticationForm, CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, RegistrationEmailRequestForm, ResidentProfileForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm, UserProfileForm
+from django.views.decorators.http import require_GET, require_POST
+from .forms import CaseInsensitiveAuthenticationForm, CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, RegistrationEmailRequestForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm
 from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, RegistrationEmailVerification, ResidentConnection, ResidentProfile
 
 
@@ -55,6 +55,18 @@ def is_case_worker(user, estate=None):
     if estate:
         return EstateMembership.objects.filter(user=user, estate=estate, status=EstateMembership.Status.APPROVED, role=EstateMembership.Role.DIRECTOR).exists()
     return False
+
+
+def notify_estate_directors(estate, actor, title, message, link):
+    recipients = get_user_model().objects.filter(
+        estate_memberships__estate=estate,
+        estate_memberships__status=EstateMembership.Status.APPROVED,
+        estate_memberships__role=EstateMembership.Role.DIRECTOR,
+    ).exclude(pk=actor.pk).distinct()
+    Notification.objects.bulk_create([
+        Notification(recipient=recipient, estate=estate, title=title, message=message, link=link)
+        for recipient in recipients
+    ])
 
 
 class EstateLoginView(LoginView):
@@ -175,27 +187,12 @@ def contact(request):
 
 
 @login_required
+@require_GET
 def profile(request):
     resident_profile = getattr(request.user, "resident_profile", None)
-    if request.method == "POST":
-        user_form = UserProfileForm(request.POST, instance=request.user)
-        resident_form = ResidentProfileForm(request.POST, instance=resident_profile) if resident_profile else None
-        forms_are_valid = user_form.is_valid() and (resident_form is None or resident_form.is_valid())
-        if forms_are_valid:
-            user_form.save()
-            if resident_form:
-                resident_form.save()
-            logger.info("event=profile_updated user_id=%s", request.user.pk)
-            messages.success(request, "Your profile has been updated.")
-            return redirect("profile")
-    else:
-        user_form = UserProfileForm(instance=request.user)
-        resident_form = ResidentProfileForm(instance=resident_profile) if resident_profile else None
     return render(request, "registration/profile.html", {
         "profile_user": request.user,
         "resident_profile": resident_profile,
-        "user_form": user_form,
-        "resident_form": resident_form,
     })
 
 
@@ -544,20 +541,7 @@ def raise_community_issue(request):
         issue.estate = request.estate
         issue.published = True
         issue.save()
-        recipients = get_user_model().objects.filter(
-            estate_memberships__estate=request.estate,
-            estate_memberships__status=EstateMembership.Status.APPROVED,
-            estate_memberships__role=EstateMembership.Role.DIRECTOR,
-        ).exclude(pk=request.user.pk).distinct()
-        Notification.objects.bulk_create([
-            Notification(
-                recipient=user,
-                estate=request.estate,
-                title="New community issue",
-                message=f"{issue.title} was posted in {issue.area}.",
-                link=f"{reverse('community_issues')}#issue-{issue.pk}",
-            ) for user in recipients
-        ])
+        notify_estate_directors(request.estate, request.user, "New community issue", f"{issue.title} was posted in {issue.area}.", f"{reverse('community_issues')}#issue-{issue.pk}")
         messages.success(request, "Your community issue is now visible on the shared board.")
         return redirect("community_issues")
     return render(request, "complaints/raise_community_issue.html", {"form": form})
@@ -624,6 +608,7 @@ def add_community_comment(request, pk):
                 message=f"{request.user.username} commented on “{issue.title}”.",
                 link=f"{reverse('community_issues')}#issue-{issue.pk}",
             )
+        notify_estate_directors(request.estate, request.user, "New comment on community issue", f"{request.user.username} commented on {issue.title}.", f"{reverse('community_issues')}#issue-{issue.pk}")
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({
                 "author": comment.author.get_full_name() or comment.author.username,
@@ -654,6 +639,8 @@ def react_to_community_issue(request, pk, kind):
             message=f"{request.user.username} liked “{issue.title}”.",
             link=f"{reverse('community_issues')}#issue-{issue.pk}",
         )
+    if created:
+        notify_estate_directors(request.estate, request.user, "New reaction on community issue", f"{request.user.username} reacted to {issue.title}.", f"{reverse('community_issues')}#issue-{issue.pk}")
     return redirect("community_issues")
 
 
@@ -671,6 +658,7 @@ def share_community_issue(request, pk):
             message=f"{request.user.username} shared “{issue.title}”.",
             link=f"{reverse('community_issues')}#issue-{issue.pk}",
         )
+    notify_estate_directors(request.estate, request.user, "Community issue shared", f"{request.user.username} shared {issue.title}.", f"{reverse('community_issues')}#issue-{issue.pk}")
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse({"share_count": issue.share_count})
     return redirect("community_issues")
@@ -696,21 +684,7 @@ def report_community_issue(request, pk):
             return redirect("community_issues")
     _, created = CommunityReport.objects.get_or_create(issue=issue, reported_by=request.user)
     if created:
-        managers = get_user_model().objects.filter(
-            estate_memberships__estate=request.estate,
-            estate_memberships__status=EstateMembership.Status.APPROVED,
-            estate_memberships__role=EstateMembership.Role.DIRECTOR,
-        ).exclude(pk=request.user.pk).distinct()
-        Notification.objects.bulk_create([
-            Notification(
-                recipient=manager,
-                estate=request.estate,
-                title="Community issue reported",
-                message=f"{request.user.username} reported the post: {issue.title}.",
-                link=f"{reverse('community_issues')}#issue-{issue.pk}",
-            )
-            for manager in managers
-        ])
+        notify_estate_directors(request.estate, request.user, "Community issue reported", f"{request.user.username} reported the post: {issue.title}.", f"{reverse('community_issues')}#issue-{issue.pk}")
     messages.info(request, "Thanks. Directors have been asked to review this post." if created else "You already reported this post.")
     return redirect("community_issues")
 
@@ -889,6 +863,7 @@ def staff_community_issue_detail(request, pk):
                     message=f"{issue.title}: {issue.get_status_display()}.",
                     link=f"{reverse('community_issues')}#issue-{issue.pk}",
                 )
+            notify_estate_directors(request.estate, request.user, "Community issue updated", f"{issue.title} was updated to {issue.get_status_display()}.", f"{reverse('community_issues')}#issue-{issue.pk}")
             messages.success(request, "Community issue status was updated.")
             return redirect("staff_community_issue_detail", pk=issue.pk)
     else:

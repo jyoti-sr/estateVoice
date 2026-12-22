@@ -7,7 +7,6 @@
   .profile-summary { display: grid; grid-template-columns: 150px 1fr; gap: .55rem 1rem; margin: 1rem 0; }
   .profile-summary dt { color: #58706f; font-weight: 700; }
   .profile-summary dd { margin: 0; }
-  .profile-form { margin-top: 1rem; }
 </style>
 <section class="profile-page">
   <h1>My profile</h1>
@@ -23,9 +22,5 @@
       <dt>House number</dt><dd>{{ resident_profile.house_number }}</dd>
     {% endif %}
   </dl>
-  <details class="card profile-form">
-    <summary><strong>Edit profile</strong></summary>
-    <form method="post">{% csrf_token %}{{ user_form.as_p }}{% if resident_form %}{{ resident_form.as_p }}{% endif %}<button>Save changes</button></form>
-  </details>
 </section>
 {% endblock %}
