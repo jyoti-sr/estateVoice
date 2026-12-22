@@ -482,7 +482,7 @@ def community_issues(request):
         estate=request.estate,
         status=EstateMembership.Status.APPROVED,
         role=EstateMembership.Role.DIRECTOR,
-    ).select_related("user").order_by("user__first_name", "user__last_name", "user__username")
+    ).select_related("user").order_by("user__username")
     return render(request, "complaints/community.html", {
         "issues": page_obj,
         "page_obj": page_obj,
@@ -628,7 +628,7 @@ def add_community_comment(request, pk):
         notify_estate_directors(request.estate, request.user, "New comment on community issue", f"{request.user.username} commented on {issue.title}.", f"{reverse('community_issues')}#issue-{issue.pk}")
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({
-                "author": comment.author.get_full_name() or comment.author.username,
+                "author": comment.author.username,
                 "message": comment.message,
                 "count": issue.comments.filter(is_approved=True).count(),
             })

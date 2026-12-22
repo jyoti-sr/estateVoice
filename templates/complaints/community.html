@@ -108,7 +108,7 @@
             {% if issue.show_author and issue.raised_by %}{{ issue.raised_by.username|slice:':1'|upper }}{% else %}E{% endif %}
           </div>
           <div class="post-meta">
-            <strong>{% if issue.show_author and issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% else %}Estate resident{% endif %}</strong>
+            <strong>{% if issue.show_author and issue.raised_by %}{{ issue.raised_by.username }}{% else %}Estate resident{% endif %}</strong>
             {{ issue.reference }} · {{ issue.created_at|timesince }} ago · {{ issue.area }}
           </div>
           <span class="status">{{ issue.get_status_display }}</span>
@@ -127,7 +127,7 @@
         </header>
         <div class="post-body"><h2>{{ issue.title }}</h2><p>{{ issue.summary }}</p></div>
         {% if is_director_user and issue.raised_by %}
-          <p class="director-reporter"><strong>Reported by:</strong> {{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% if not issue.show_author %} <small>— asked to remain anonymous publicly</small>{% endif %}</p>
+          <p class="director-reporter"><strong>Reported by:</strong> {{ issue.raised_by.username }}{% if not issue.show_author %} <small>— asked to remain anonymous publicly</small>{% endif %}</p>
         {% endif %}
         {% if issue.image %}<img class="post-image" src="{{ issue.image.url }}" alt="Image attached to {{ issue.title }}">{% endif %}
         <div class="post-stats">
@@ -152,7 +152,7 @@
             {% for comment in issue.comments.all %}
               {% if comment.is_approved %}
                 <div id="comment-{{ comment.pk }}" class="comment">
-                  <strong>{{ comment.author.get_full_name|default:comment.author.username }}</strong>
+                  <strong>{{ comment.author.username }}</strong>
                   <span class="comment-text"> {{ comment.message }}</span>
                   {% if comment.author_id == user.id %}
                     <details class="comment-menu"><summary>•••</summary><div class="comment-menu-options">
@@ -203,7 +203,7 @@
   <details>
     <summary>Director members</summary>
     {% for membership in director_members %}
-      <div class="director-member">{{ membership.user.get_full_name|default:membership.user.username }}</div>
+      <div class="director-member">{{ membership.user.username }}</div>
     {% empty %}
       <div class="director-member">No Director members yet.</div>
     {% endfor %}
