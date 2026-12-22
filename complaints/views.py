@@ -17,7 +17,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .forms import CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, RegistrationEmailRequestForm, ResidentProfileForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm, UserProfileForm
+from .forms import CaseInsensitiveAuthenticationForm, CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, RegistrationEmailRequestForm, ResidentProfileForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm, UserProfileForm
 from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, RegistrationEmailVerification, ResidentConnection, ResidentProfile
 
 
@@ -59,6 +59,7 @@ def is_case_worker(user, estate=None):
 
 class EstateLoginView(LoginView):
     template_name = "registration/login.html"
+    authentication_form = CaseInsensitiveAuthenticationForm
     redirect_authenticated_user = True
 
     def get_success_url(self):

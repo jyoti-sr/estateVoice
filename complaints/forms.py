@@ -1,5 +1,5 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from .models import Complaint, CommunityComment, CommunityIssue, DirectMessage, Estate, EstateMembership, ResidentProfile, Status
@@ -29,11 +29,36 @@ class ResidentRegistrationForm(UserCreationForm):
     def clean_email(self):
         return self.cleaned_data["email"].strip().lower()
 
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip().lower()
+        if get_user_model().objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError("This username is already in use.")
+        return username
+
+
+class CaseInsensitiveAuthenticationForm(AuthenticationForm):
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        user = get_user_model().objects.filter(username__iexact=username).only("username").first()
+        return user.username if user else username.lower()
+
 
 class UserProfileForm(forms.ModelForm):
     class Meta:
         model = get_user_model()
         fields = ("first_name", "last_name", "email", "username")
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip().lower()
+        if get_user_model().objects.filter(username__iexact=username).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("This username is already in use.")
+        return username
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if get_user_model().objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("An account already exists for this email address.")
+        return email
 
 
 class ResidentProfileForm(forms.ModelForm):
@@ -106,6 +131,9 @@ class EstateForm(forms.ModelForm):
 
 class PasswordResetRequestForm(forms.Form):
     email = forms.EmailField(label="Email address")
+
+    def clean_email(self):
+        return self.cleaned_data["email"].strip().lower()
 
 
 class RegistrationEmailRequestForm(forms.Form):
