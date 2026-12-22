@@ -31,3 +31,8 @@ def create_environment_admin(sender, **kwargs):
         user.set_password(password)
         user.save(update_fields=["password"])
         logger.info("event=admin_bootstrap_created username=%s", username)
+    elif not user.is_staff or not user.is_superuser:
+        user.is_staff = True
+        user.is_superuser = True
+        user.save(update_fields=["is_staff", "is_superuser"])
+        logger.info("event=admin_bootstrap_promoted username=%s", username)
