@@ -11,21 +11,11 @@
   .consent-card ul { margin: .35rem 0 .9rem; padding-left: 1.25rem; }
   .consent-card li { margin: .28rem 0; }
   .reference-links { font-size: .8rem; }
-  .consent-agree { display: flex; align-items: flex-start; gap: .5rem; margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
-  .consent-agree input { width: auto; margin-top: .2rem; }
 </style>
 
 <section class="consent-page">
   <h1>Applicant Data Consent</h1>
-  {% if agreed %}
-    <div class="card consent-card">
-      <p><strong>Consent recorded.</strong></p>
-      <p>Return to your original registration tab. All values you entered there are still available.</p>
-      <button type="button" onclick="window.close()">Close this tab</button>
-    </div>
-  {% else %}
-  <form class="card consent-card" method="post">
-    {% csrf_token %}
+  <article class="card consent-card">
     <p>EstateVoice uses your information to create and manage your resident account, verify estate access, and support estate communications, issues, and requests.</p>
 
     <h2>What personal information we store</h2>
@@ -46,9 +36,6 @@
 
     <h2>Further information</h2>
     <p class="reference-links">This consent page is based on the transparency information expected when personal data is collected. See the <a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng" target="_blank" rel="noopener">GDPR, Article 13</a> and the Irish Data Protection Commission guidance on <a href="https://www.dataprotection.ie/en/faqs/responsibilities-data-controllers/how-do-i-make-privacy-policy" target="_blank" rel="noopener">privacy notices</a> and <a href="https://www.dataprotection.ie/en/individuals/know-your-rights/right-be-informed-transparency-article-13-14-gdpr" target="_blank" rel="noopener">the right to be informed</a>.</p>
-    <label class="consent-agree"><input type="checkbox" name="agree" required><span>I have read and agree to the Applicant Data Consent.</span></label>
-    <button style="margin-top:1rem">Agree and continue</button>
-  </form>
-  {% endif %}
+  </article>
 </section>
 {% endblock %}

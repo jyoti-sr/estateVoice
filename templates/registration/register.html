@@ -1,5 +1,4 @@
 {% extends 'base.html' %}
-
 {% block content %}
 <style>
   .content main { padding: 0; background: transparent; border: 0; box-shadow: none; }
@@ -10,52 +9,24 @@
   .register-card p { margin: .65rem 0; }
   .register-card label { font-size: .84rem; }
   .register-card input { padding: .5rem; }
-  .required-mark { color: #a33a3a; }
+  .required-mark, .field-error { color: #a33a3a; }
+  .field-error { margin-top: .2rem; font-size: .78rem; }
   .consent-link { margin: 1rem 0; padding: .75rem; color: #425b59; font-size: .82rem; background: #f5f9f8; border: 1px solid var(--line); border-radius: 8px; }
-  .field-error { margin-top: .2rem; color: #a33a3a; font-size: .78rem; }
+  .consent-agree { display: flex; align-items: flex-start; gap: .5rem; font-size: .82rem !important; }
+  .consent-agree input { width: auto; margin: .15rem 0 0; }
 </style>
-
 <section class="register-page">
   <h1>Register yourself</h1>
-  <p>Every new account starts as a Resident. Director access is assigned by your estate’s existing Directors.</p>
+  <p>Create your EstateVoice account after verifying your email address.</p>
   <form id="registration-form" class="card register-card" method="post">
     {% csrf_token %}
-    {% for field in form %}
-      <p>
-        <label for="{{ field.id_for_label }}">{{ field.label }} <span class="required-mark">*</span></label>
-        {{ field }}
-        {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
-      </p>
-    {% endfor %}
-    <p class="consent-link"><a href="{% url 'registration_consent' %}" target="_blank" rel="noopener">{% if request.session.registration_consent_accepted %}Applicant Data Consent accepted — review{% else %}Read and agree to the Applicant Data Consent{% endif %}</a></p>
+    {% for field in form %}{% if field.name != 'consent' %}
+      <p><label for="{{ field.id_for_label }}">{{ field.label }} <span class="required-mark">*</span></label>{{ field }}{% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</p>
+    {% endif %}{% endfor %}
+    <p class="consent-link"><a href="{% url 'registration_consent' %}" target="_blank" rel="noopener">Read the Applicant Data Consent</a></p>
+    <p><label class="consent-agree" for="{{ form.consent.id_for_label }}">{{ form.consent }}<span>{{ form.consent.label }}</span></label>{% for error in form.consent.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</p>
     {% for error in form.non_field_errors %}<p class="field-error">{{ error }}</p>{% endfor %}
-    <button>Create resident account</button>
+    <button>Create account</button>
   </form>
 </section>
-<script>
-  const registrationForm = document.getElementById('registration-form');
-  const consentLink = registrationForm.querySelector('.consent-link a');
-  const draftKey = 'estatevoice-registration-draft';
-
-  const savedDraft = sessionStorage.getItem(draftKey);
-  if (savedDraft) {
-    const values = JSON.parse(savedDraft);
-    Object.entries(values).forEach(([name, value]) => {
-      const field = registrationForm.elements[name];
-      if (field && field.type !== 'password') field.value = value;
-    });
-  }
-
-  consentLink.addEventListener('click', () => {
-    const values = {};
-    Array.from(registrationForm.elements).forEach((field) => {
-      if (field.name && field.type !== 'password' && field.type !== 'submit' && field.type !== 'hidden') {
-        values[field.name] = field.value;
-      }
-    });
-    sessionStorage.setItem(draftKey, JSON.stringify(values));
-  });
-
-  registrationForm.addEventListener('submit', () => sessionStorage.removeItem(draftKey));
-</script>
 {% endblock %}

@@ -10,6 +10,7 @@ class ResidentRegistrationForm(UserCreationForm):
     last_name = forms.CharField(max_length=150)
     email = forms.EmailField()
     requested_role = forms.ChoiceField(choices=EstateMembership.Role.choices, label="Role requested")
+    consent = forms.BooleanField(label="I have read and agree to the Applicant Data Consent.", required=True)
     house_lane = forms.ChoiceField(
         choices=ResidentProfile.HouseLane.choices,
         label="House lane",
@@ -23,7 +24,7 @@ class ResidentRegistrationForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         fields = ("first_name", "last_name", "house_lane", "house_number", "email", "username", "password1", "password2")
 
-    field_order = ("first_name", "last_name", "house_lane", "house_number", "email", "requested_role", "username", "password1", "password2")
+    field_order = ("first_name", "last_name", "house_lane", "house_number", "email", "requested_role", "username", "password1", "password2", "consent")
 
     def clean_email(self):
         return self.cleaned_data["email"].strip().lower()

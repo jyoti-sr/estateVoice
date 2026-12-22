@@ -202,12 +202,12 @@ def register(request):
     if request.user.is_authenticated:
         return redirect("estate_home")
     verified_email = request.session.get("registration_verified_email")
-    if not verified_email:
+    verification = RegistrationEmailVerification.objects.filter(email=verified_email, verified_at__isnull=False).first() if verified_email else None
+    if not verification or verification.verified_at < timezone.now() - timedelta(minutes=15):
+        request.session.pop("registration_verified_email", None)
         messages.info(request, "Verify your email address before creating an account.")
         return redirect("registration_email_request")
     form = ResidentRegistrationForm(request.POST or None, initial={"email": verified_email})
-    if request.method == "POST" and not request.session.get("registration_consent_accepted"):
-        form.add_error(None, "Please read and agree to the Applicant Data Consent before registering.")
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data["email"] != verified_email:
             form.add_error("email", "Use the email address you verified.")
@@ -236,6 +236,7 @@ def register(request):
 
 
 def registration_email_request(request):
+    request.session.pop("registration_verified_email", None)
     form = RegistrationEmailRequestForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         email = form.cleaned_data["email"]
@@ -274,13 +275,7 @@ def registration_email_verify(request):
 
 
 def registration_consent(request):
-    if request.method == "POST":
-        if not request.POST.get("agree"):
-            messages.error(request, "Please tick the agreement box to continue.")
-        else:
-            request.session["registration_consent_accepted"] = True
-            return render(request, "registration/consent.html", {"agreed": True})
-    return render(request, "registration/consent.html", {"agreed": False})
+    return render(request, "registration/consent.html")
 
 
 def staff_required(view):
