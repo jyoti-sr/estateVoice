@@ -963,10 +963,15 @@ def respond_connection_request(request, pk, response):
 
 @estate_required
 def direct_message_thread(request, pk):
-    partner = get_object_or_404(connectable_user_queryset(request.estate), pk=pk)
-    connection = connection_between(request.user, partner, request.estate)
-    if not connection or connection.status != ResidentConnection.Status.ACCEPTED:
+    connection = ResidentConnection.objects.filter(
+        estate=request.estate,
+        status=ResidentConnection.Status.ACCEPTED,
+    ).filter(
+        Q(sender=request.user, recipient_id=pk) | Q(sender_id=pk, recipient=request.user)
+    ).select_related("sender", "recipient").first()
+    if not connection:
         raise Http404("Conversation not found")
+    partner = connection.recipient if connection.sender_id == request.user.id else connection.sender
     request.session["active_message_partner_id"] = partner.pk
     messages_in_thread = DirectMessage.objects.filter(
         Q(sender=request.user, recipient=partner) | Q(sender=partner, recipient=request.user), estate=request.estate
