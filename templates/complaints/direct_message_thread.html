@@ -1,2 +1,28 @@
 {% extends 'base.html' %}
-{% block content %}{% endblock %}
+
+{% block content %}
+<style>
+  .message-switcher { max-width: 620px; }
+  .message-switcher h1 { margin-top: 0; font-size: 1.15rem; }
+  .message-switcher p { color: #58706f; font-size: .85rem; }
+  .message-contact { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .65rem 0; border-top: 1px solid var(--line); }
+  .message-contact:first-of-type { border-top: 0; }
+</style>
+<section class="card message-switcher">
+  <h1>Messages</h1>
+  <p>Your private conversations remain saved. Choose another connected resident to switch chats.</p>
+  {% for contact in message_contacts %}
+    <div class="message-contact">
+      <strong>{{ contact.get_full_name|default:contact.username }}</strong>
+      {% if contact.pk == global_active_message_partner.pk %}
+        <span class="status">Current chat</span>
+      {% else %}
+        <a href="{% url 'direct_message_thread' contact.pk %}">Send message</a>
+      {% endif %}
+    </div>
+  {% empty %}
+    <p>No accepted connections yet.</p>
+  {% endfor %}
+  <p><a href="{% url 'resident_connections' %}">Manage connections</a></p>
+</section>
+{% endblock %}

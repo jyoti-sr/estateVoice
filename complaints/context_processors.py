@@ -35,7 +35,8 @@ def estatevoice_navigation(request):
     active_partner = None
     active_messages = []
     active_partner_id = request.session.get("active_message_partner_id")
-    if active_partner_id:
+    is_message_thread = bool(request.resolver_match and request.resolver_match.url_name == "direct_message_thread")
+    if active_partner_id and is_message_thread:
         active_partner = next((contact for contact in message_contacts if contact.pk == active_partner_id), None)
         if active_partner:
             active_messages = DirectMessage.objects.filter(
