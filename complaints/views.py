@@ -836,7 +836,7 @@ def staff_case_detail(request, pk):
                 activity.append("assignment updated")
             if message:
                 activity.append("a new message was added")
-            if activity and complaint.raised_by_id != request.user.id:
+            if activity:
                 Notification.objects.create(
                     recipient=complaint.raised_by,
                     estate=complaint.estate,

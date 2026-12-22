@@ -85,7 +85,7 @@ class CommentForm(forms.ModelForm):
 class CommunityIssueForm(forms.ModelForm):
     class Meta:
         model = CommunityIssue
-        fields = ("title", "area", "summary", "image", "show_author")
+        fields = ("title", "area", "summary", "show_author")
         labels = {
             "title": "Issue title",
             "area": "Shared area or location",
@@ -94,14 +94,18 @@ class CommunityIssueForm(forms.ModelForm):
         }
         widgets = {
             "summary": forms.Textarea(attrs={"rows": 6, "placeholder": "Describe a general estate issue. Do not include names, apartment numbers, or allegations."}),
-            "image": forms.ClearableFileInput(attrs={"accept": "image/*"}),
         }
 
 
 class StaffCaseUpdateForm(forms.Form):
-    status = forms.ChoiceField(choices=Status.choices)
+    status = forms.ChoiceField(choices=[
+        (Status.SUBMITTED, "Open"),
+        (Status.IN_PROGRESS, "In progress"),
+        (Status.RESOLVED, "Resolved"),
+        (Status.CLOSED, "Closed"),
+    ])
     assigned_to = forms.ModelChoiceField(queryset=get_user_model().objects.none(), required=False, empty_label="Unassigned")
-    message = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Write an update visible to the resident."}))
+    message = forms.CharField(required=True, widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Write a required update visible to the resident."}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
