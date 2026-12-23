@@ -1,10 +1,14 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from complaints.models import Complaint, Estate, EstateMembership
 
 
+@override_settings(STORAGES={
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+})
 class CaseAndEstateSecurityTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user("resident", password="safe-password-123")
@@ -25,7 +29,7 @@ class CaseAndEstateSecurityTests(TestCase):
         session["active_estate_id"] = self.estate.pk
         session.save()
         response = self.client.get(reverse("resident_directory"), {"q": self.other.username})
-        self.assertNotContains(response, self.other.username)
+        self.assertEqual(list(response.context["resident_rows"]), [])
 
     def test_directory_searches_first_name_last_name_and_username(self):
         colleague = get_user_model().objects.create_user(

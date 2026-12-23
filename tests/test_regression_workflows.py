@@ -1,0 +1,316 @@
+"""Regression coverage for EstateVoice's core user-facing workflows.
+
+These tests intentionally exercise URLs and permissions so a future change cannot
+silently break a resident or Director journey.
+"""
+
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
+from django.core import mail
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from complaints.models import (
+    Complaint,
+    CommunityComment,
+    CommunityIssue,
+    DirectMessage,
+    Estate,
+    EstateMembership,
+    Notification,
+    PasswordResetOTP,
+    RegistrationEmailVerification,
+    ResidentConnection,
+    ResidentProfile,
+)
+
+
+User = get_user_model()
+TEST_STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+
+
+@override_settings(STORAGES=TEST_STORAGES)
+class EstateVoiceTestCase(TestCase):
+    def setUp(self):
+        self.estate = Estate.objects.create(name="Parklands")
+        self.other_estate = Estate.objects.create(name="Other estate")
+        self.resident = self.make_user("resident", "resident@example.com")
+        self.director = self.make_user("director", "director@example.com")
+        self.other = self.make_user("other", "other@example.com")
+        self.membership(self.resident, EstateMembership.Role.RESIDENT)
+        self.membership(self.director, EstateMembership.Role.DIRECTOR)
+        EstateMembership.objects.create(
+            user=self.other,
+            estate=self.other_estate,
+            role=EstateMembership.Role.RESIDENT,
+            status=EstateMembership.Status.APPROVED,
+        )
+
+    def make_user(self, username, email):
+        return User.objects.create_user(username=username, email=email, password="Safe-password-123")
+
+    def membership(self, user, role):
+        return EstateMembership.objects.create(
+            user=user,
+            estate=self.estate,
+            role=role,
+            status=EstateMembership.Status.APPROVED,
+        )
+
+    def activate_estate(self, user):
+        self.client.force_login(user)
+        session = self.client.session
+        session["active_estate_id"] = self.estate.pk
+        session.save()
+
+
+class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
+    def test_registration_is_blocked_until_email_is_verified(self):
+        response = self.client.get(reverse("register"))
+        self.assertRedirects(response, reverse("registration_email_request"))
+
+    def test_verified_email_can_create_one_normalized_account(self):
+        email = "new.user@example.com"
+        RegistrationEmailVerification.objects.create(
+            email=email,
+            code_hash=make_password("123456"),
+            expires_at=timezone.now() + timedelta(minutes=10),
+            verified_at=timezone.now(),
+        )
+        session = self.client.session
+        session["registration_verified_email"] = email
+        session.save()
+
+        response = self.client.post(reverse("register"), {
+            "first_name": "New",
+            "last_name": "User",
+            "email": email.upper(),
+            "requested_role": EstateMembership.Role.RESIDENT,
+            "house_lane": ResidentProfile.HouseLane.PARKLAND_PARK,
+            "house_number": 12,
+            "username": "New.User",
+            "password1": "Safe-password-123",
+            "password2": "Safe-password-123",
+            "consent": "on",
+        })
+
+        self.assertRedirects(response, reverse("estate_home"))
+        account = User.objects.get(email=email)
+        self.assertEqual(account.username, "new.user")
+        self.assertEqual(account.resident_profile.requested_role, EstateMembership.Role.RESIDENT)
+        self.assertFalse(RegistrationEmailVerification.objects.filter(email=email).exists())
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_reset_request_generates_email_and_otp(self):
+        response = self.client.post(reverse("password_reset_request"), {"email": "RESIDENT@EXAMPLE.COM"})
+
+        self.assertRedirects(response, reverse("password_reset_verify"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertTrue(PasswordResetOTP.objects.filter(user=self.resident).exists())
+
+    def test_login_accepts_username_regardless_of_case(self):
+        response = self.client.post(reverse("login"), {
+            "username": "RESIDENT",
+            "password": "Safe-password-123",
+        })
+        self.assertRedirects(response, reverse("estate_home"))
+
+
+class CommunityAndCaseRegressionTests(EstateVoiceTestCase):
+    def test_resident_can_raise_community_issue_and_director_is_notified(self):
+        self.activate_estate(self.resident)
+        response = self.client.post(reverse("raise_community_issue"), {
+            "title": "Broken gate",
+            "area": "North entrance",
+            "summary": "The shared gate does not close.",
+        })
+
+        self.assertRedirects(response, reverse("community_issues"))
+        issue = CommunityIssue.objects.get(title="Broken gate")
+        self.assertFalse(issue.show_author)
+        self.assertTrue(Notification.objects.filter(recipient=self.director, title="New community issue").exists())
+
+    def test_anonymous_community_issue_hides_reporter_from_residents(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate,
+            raised_by=self.resident,
+            title="Anonymous issue",
+            area="Car park",
+            summary="A shared problem.",
+            published=True,
+            show_author=False,
+        )
+        viewer = self.make_user("viewer", "viewer@example.com")
+        self.membership(viewer, EstateMembership.Role.RESIDENT)
+        self.activate_estate(viewer)
+        response = self.client.get(reverse("community_issues"))
+
+        self.assertContains(response, "Estate resident")
+        self.assertNotContains(response, "Reported by:")
+        self.assertNotContains(response, f"<strong>{self.resident.username}</strong>", html=True)
+        self.assertEqual(issue.reference, f"CI-{issue.pk:05d}")
+
+    def test_director_can_raise_personal_community_and_private_cases(self):
+        self.activate_estate(self.director)
+        for name in ("dashboard", "raise_complaint", "raise_community_issue"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+        response = self.client.post(reverse("raise_complaint"), {
+            "category": "Lighting",
+            "location": "Unit 3",
+            "description": "The private hallway light is out.",
+        })
+        complaint = Complaint.objects.get(raised_by=self.director)
+        self.assertRedirects(response, reverse("complaint_detail", args=[complaint.pk]))
+        self.assertTrue(complaint.reference.startswith("EV-"))
+
+    def test_director_case_update_requires_message_and_notifies_resident(self):
+        complaint = Complaint.objects.create(
+            estate=self.estate,
+            raised_by=self.resident,
+            category="Noise",
+            location="Block A",
+            description="Persistent noise.",
+        )
+        self.activate_estate(self.director)
+        url = reverse("staff_case_detail", args=[complaint.pk])
+
+        invalid = self.client.post(url, {"status": "in_progress", "assigned_to": "", "message": ""})
+        self.assertEqual(invalid.status_code, 200)
+        complaint.refresh_from_db()
+        self.assertEqual(complaint.status, "submitted")
+
+        response = self.client.post(url, {"status": "in_progress", "assigned_to": "", "message": "Work has started."})
+        self.assertRedirects(response, url)
+        complaint.refresh_from_db()
+        self.assertEqual(complaint.status, "in_progress")
+        self.assertTrue(Notification.objects.filter(recipient=self.resident, title="Your private case was updated").exists())
+
+    def test_only_comment_owner_can_edit_or_delete_comment(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate,
+            raised_by=self.resident,
+            title="Issue",
+            area="Garden",
+            summary="Summary",
+            published=True,
+        )
+        comment = CommunityComment.objects.create(issue=issue, author=self.resident, message="Original", is_approved=True)
+        self.activate_estate(self.director)
+
+        self.assertEqual(self.client.post(reverse("edit_community_comment", args=[comment.pk]), {"message": "Changed"}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("delete_community_comment", args=[comment.pk])).status_code, 404)
+        comment.refresh_from_db()
+        self.assertEqual(comment.message, "Original")
+
+    def test_director_community_update_notifies_the_issue_reporter(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate,
+            raised_by=self.resident,
+            title="Damaged pavement",
+            area="Main road",
+            summary="A paving slab is loose.",
+            published=True,
+        )
+        self.activate_estate(self.director)
+        response = self.client.post(reverse("staff_community_issue_detail", args=[issue.pk]), {
+            "status": "in_progress",
+            "message": "Contractor has been asked to inspect it.",
+        })
+
+        self.assertRedirects(response, reverse("staff_community_issue_detail", args=[issue.pk]))
+        issue.refresh_from_db()
+        self.assertEqual(issue.status, "in_progress")
+        self.assertTrue(Notification.objects.filter(recipient=self.resident, title="Director updated your issue").exists())
+
+    def test_profile_is_read_only(self):
+        self.activate_estate(self.resident)
+        self.assertEqual(self.client.get(reverse("profile")).status_code, 200)
+        self.assertEqual(self.client.post(reverse("profile"), {"username": "changed"}).status_code, 405)
+
+
+class EstateAndMessagingRegressionTests(EstateVoiceTestCase):
+    def test_resident_cannot_open_director_dashboard_or_join_requests(self):
+        self.activate_estate(self.resident)
+        self.assertEqual(self.client.get(reverse("staff_dashboard")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("estate_join_requests")).status_code, 403)
+
+    def test_director_can_approve_resident_but_not_director_join_request(self):
+        applicant = self.make_user("applicant", "applicant@example.com")
+        resident_request = EstateMembership.objects.create(user=applicant, estate=self.estate)
+        director_requester = self.make_user("director-request", "director-request@example.com")
+        director_request = EstateMembership.objects.create(
+            user=director_requester,
+            estate=self.estate,
+            role=EstateMembership.Role.DIRECTOR,
+        )
+        self.activate_estate(self.director)
+
+        approved = self.client.post(reverse("respond_estate_join_request", args=[resident_request.pk, "approve"]))
+        self.assertRedirects(approved, reverse("estate_join_requests"))
+        resident_request.refresh_from_db()
+        self.assertEqual(resident_request.status, EstateMembership.Status.APPROVED)
+
+        forbidden = self.client.post(reverse("respond_estate_join_request", args=[director_request.pk, "approve"]))
+        self.assertEqual(forbidden.status_code, 403)
+
+    def test_messages_require_an_accepted_connection_in_active_estate(self):
+        self.activate_estate(self.resident)
+        self.assertEqual(self.client.get(reverse("direct_message_thread", args=[self.other.pk])).status_code, 404)
+
+        colleague = self.make_user("colleague", "colleague@example.com")
+        self.membership(colleague, EstateMembership.Role.RESIDENT)
+        connection = ResidentConnection.objects.create(
+            sender=self.resident,
+            recipient=colleague,
+            estate=self.estate,
+            status=ResidentConnection.Status.ACCEPTED,
+        )
+        response = self.client.post(reverse("direct_message_thread", args=[colleague.pk]), {"body": "Hello"})
+
+        self.assertRedirects(response, reverse("direct_message_thread", args=[colleague.pk]))
+        self.assertTrue(DirectMessage.objects.filter(sender=self.resident, recipient=colleague, estate=self.estate, body="Hello").exists())
+        self.assertEqual(connection.status, ResidentConnection.Status.ACCEPTED)
+
+    def test_community_search_is_scoped_to_active_estate(self):
+        CommunityIssue.objects.create(
+            estate=self.other_estate,
+            raised_by=self.other,
+            title="Secret other-estate issue",
+            area="Other",
+            summary="Not visible here.",
+            published=True,
+        )
+        self.activate_estate(self.resident)
+        response = self.client.get(reverse("community_issues"), {"q": "Secret"})
+
+        self.assertNotContains(response, "Secret other-estate issue")
+
+    def test_opening_notification_bell_marks_normal_notifications_read(self):
+        notification = Notification.objects.create(
+            recipient=self.resident,
+            estate=self.estate,
+            title="Your private case was updated",
+            message="A Director added an update.",
+            link=reverse("dashboard"),
+        )
+        direct_message_notice = Notification.objects.create(
+            recipient=self.resident,
+            estate=self.estate,
+            title="New direct message",
+            message="You have a message.",
+        )
+        self.activate_estate(self.resident)
+
+        response = self.client.get(reverse("user_notifications"))
+        self.assertEqual(response.status_code, 200)
+        notification.refresh_from_db()
+        direct_message_notice.refresh_from_db()
+        self.assertTrue(notification.is_read)
+        self.assertFalse(direct_message_notice.is_read)
