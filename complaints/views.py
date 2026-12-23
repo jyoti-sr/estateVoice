@@ -232,9 +232,15 @@ def password_reset_confirm(request):
 
 
 def home(request):
-    if request.user.is_authenticated:
-        return redirect("estate_home")
-    return render(request, "complaints/home.html")
+    if not request.user.is_authenticated:
+        return render(request, "complaints/home.html")
+    membership = active_membership(request)
+    return render(request, "complaints/home.html", {
+        "home_membership": membership,
+        "home_is_director": bool(
+            membership and membership.role == EstateMembership.Role.DIRECTOR
+        ),
+    })
 
 
 def contact(request):
