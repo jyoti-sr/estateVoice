@@ -585,21 +585,36 @@ def edit_community_issue(request, pk):
         estate=request.estate,
         raised_by=request.user,
     )
+    original_values = {
+        "title": issue.title,
+        "area": issue.area,
+        "summary": issue.summary,
+        "show_author": issue.show_author,
+    }
     form = CommunityIssueForm(request.POST or None, request.FILES or None, instance=issue)
     if request.method == "POST" and form.is_valid():
         changed_labels = {
-            "title": "title",
-            "area": "location",
-            "summary": "description",
-            "show_author": "public author setting",
+            "title": "Title",
+            "area": "Location",
+            "summary": "Description",
+            "show_author": "Public author setting",
         }
-        changed_fields = [changed_labels[name] for name in form.changed_data if name in changed_labels]
+        changes = []
+        for field_name in form.changed_data:
+            if field_name not in changed_labels:
+                continue
+            previous = original_values[field_name]
+            updated = form.cleaned_data[field_name]
+            if field_name == "show_author":
+                previous = "Shown" if previous else "Hidden"
+                updated = "Shown" if updated else "Hidden"
+            changes.append(f'User updated {changed_labels[field_name]} from “{previous}” to “{updated}”.')
         form.save()
-        if changed_fields:
+        if changes:
             CommunityIssueUpdate.objects.create(
                 issue=issue,
                 author=request.user,
-                message=f"Issue details updated: {', '.join(changed_fields)}.",
+                message=" ".join(changes),
                 status=issue.status,
                 activity_type=CommunityIssueUpdate.ActivityType.DETAILS,
             )
