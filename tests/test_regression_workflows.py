@@ -74,6 +74,13 @@ class EstateVoiceTestCase(TestCase):
 
 
 class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
+    def test_username_availability_is_case_insensitive(self):
+        taken = self.client.get(reverse("username_availability"), {"username": "RESIDENT"})
+        available = self.client.get(reverse("username_availability"), {"username": "new-username"})
+
+        self.assertJSONEqual(taken.content, {"available": False, "message": "That username is already in use. Try another one."})
+        self.assertJSONEqual(available.content, {"available": True, "message": "Username is available."})
+
     def test_house_number_must_belong_to_selected_house_lane(self):
         data = {
             "first_name": "Address",

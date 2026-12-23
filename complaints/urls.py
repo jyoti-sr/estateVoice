@@ -11,6 +11,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("contact/", views.contact, name="contact"),
     path("accounts/register/", views.register, name="register"),
+    path("accounts/register/username-availability/", views.username_availability, name="username_availability"),
     path("accounts/register/verify-email/", views.registration_email_request, name="registration_email_request"),
     path("accounts/register/verify-email/code/", views.registration_email_verify, name="registration_email_verify"),
     path("accounts/register/consent/", views.registration_consent, name="registration_consent"),

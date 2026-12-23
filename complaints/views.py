@@ -366,6 +366,18 @@ def registration_consent(request):
     return render(request, "registration/consent.html")
 
 
+@require_GET
+def username_availability(request):
+    username = request.GET.get("username", "").strip().lower()
+    if len(username) < 3:
+        return JsonResponse({"available": False, "message": "Enter at least 3 characters."})
+    exists = get_user_model().objects.filter(username__iexact=username).exists()
+    return JsonResponse({
+        "available": not exists,
+        "message": "Username is available." if not exists else "That username is already in use. Try another one.",
+    })
+
+
 def staff_required(view):
     def wrapped(request, *args, **kwargs):
         membership = active_membership(request)
