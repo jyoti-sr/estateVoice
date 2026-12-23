@@ -8,12 +8,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # enabled for a local development environment.
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
 IS_TESTING = "test" in sys.argv
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     if DEBUG or IS_TESTING:
         SECRET_KEY = "local-development-or-test-key-only"
     else:
-        raise RuntimeError("DJANGO_SECRET_KEY must be configured when DEBUG is false.")
+        raise RuntimeError("SECRET_KEY must be configured when DEBUG is false.")
 ALLOWED_HOSTS = [host for host in os.getenv(
     "DJANGO_ALLOWED_HOSTS",
     "localhost,127.0.0.1,estatevoice.onrender.com",
