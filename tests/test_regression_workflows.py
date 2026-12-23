@@ -198,6 +198,11 @@ class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
     def test_standard_password_validators_are_enabled(self):
         self.assertGreaterEqual(len(settings.AUTH_PASSWORD_VALIDATORS), 4)
 
+    def test_https_security_settings_are_configured(self):
+        self.assertEqual(settings.SECURE_PROXY_SSL_HEADER, ("HTTP_X_FORWARDED_PROTO", "https"))
+        self.assertEqual(settings.SECURE_REFERRER_POLICY, "strict-origin-when-cross-origin")
+        self.assertEqual(settings.SECURE_HSTS_SECONDS, 0)  # HTTP test client/local development
+
     def test_login_accepts_username_regardless_of_case(self):
         response = self.client.post(reverse("login"), {
             "username": "RESIDENT",

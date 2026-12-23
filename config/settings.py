@@ -7,9 +7,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Never expose Django's technical exception pages unless debugging was explicitly
 # enabled for a local development environment.
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
+IS_TESTING = "test" in sys.argv
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
-    if DEBUG or "test" in sys.argv:
+    if DEBUG or IS_TESTING:
         SECRET_KEY = "local-development-or-test-key-only"
     else:
         raise RuntimeError("DJANGO_SECRET_KEY must be configured when DEBUG is false.")
@@ -66,6 +67,22 @@ else:
             "NAME": BASE_DIR / "db.sqlite3",
         }
     }
+
+# Render terminates TLS at its proxy. These protections are enabled for a
+# database-backed production deployment, but remain off for local runserver
+# and Django's HTTP test client. DJANGO_SECURE_SSL can explicitly override it.
+SECURE_SSL_ENABLED = os.getenv(
+    "DJANGO_SECURE_SSL",
+    "true" if DATABASE_URL and not DEBUG and not IS_TESTING else "false",
+).lower() == "true"
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = SECURE_SSL_ENABLED
+SESSION_COOKIE_SECURE = SECURE_SSL_ENABLED
+CSRF_COOKIE_SECURE = SECURE_SSL_ENABLED
+SECURE_HSTS_SECONDS = 31_536_000 if SECURE_SSL_ENABLED else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_SSL_ENABLED
+SECURE_HSTS_PRELOAD = False
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
