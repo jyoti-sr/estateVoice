@@ -11,6 +11,7 @@ from django.contrib.auth.hashers import make_password
 from django.core import mail
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
+from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -162,6 +163,40 @@ class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
         self.assertRedirects(response, reverse("password_reset_verify"))
         self.assertEqual(len(mail.outbox), 1)
         self.assertTrue(PasswordResetOTP.objects.filter(user=self.resident).exists())
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_reset_request_is_rate_limited(self):
+        for _ in range(3):
+            self.client.post(reverse("password_reset_request"), {"email": self.resident.email})
+        response = self.client.post(reverse("password_reset_request"), {"email": self.resident.email})
+
+        self.assertRedirects(response, reverse("password_reset_request"))
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_registration_code_request_is_rate_limited(self):
+        for _ in range(3):
+            self.client.post(reverse("registration_email_request"), {"email": "new@example.com"})
+        response = self.client.post(reverse("registration_email_request"), {"email": "new@example.com"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Too many verification-code requests")
+
+    def test_registration_otp_stops_after_five_invalid_attempts(self):
+        RegistrationEmailVerification.objects.create(
+            email="verify@example.com",
+            code_hash=make_password("123456"),
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+        session = self.client.session
+        session["registration_email_pending"] = "verify@example.com"
+        session.save()
+        for _ in range(5):
+            self.client.post(reverse("registration_email_verify"), {"code": "000000"})
+        verification = RegistrationEmailVerification.objects.get(email="verify@example.com")
+        self.assertEqual(verification.attempts, 5)
+
+    def test_standard_password_validators_are_enabled(self):
+        self.assertGreaterEqual(len(settings.AUTH_PASSWORD_VALIDATORS), 4)
 
     def test_login_accepts_username_regardless_of_case(self):
         response = self.client.post(reverse("login"), {
@@ -328,6 +363,27 @@ class CommunityAndCaseRegressionTests(EstateVoiceTestCase):
 
 
 class EstateAndMessagingRegressionTests(EstateVoiceTestCase):
+    def test_director_cannot_view_or_update_community_issue_from_another_estate(self):
+        foreign_issue = CommunityIssue.objects.create(
+            estate=self.other_estate,
+            raised_by=self.other,
+            title="Other estate issue",
+            area="Other estate",
+            summary="Must remain private to its estate.",
+            published=True,
+        )
+        self.activate_estate(self.director)
+        url = reverse("staff_community_issue_detail", args=[foreign_issue.pk])
+
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, {
+            "status": "closed",
+            "message": "Attempted cross-estate update.",
+        }).status_code, 404)
+        foreign_issue.refresh_from_db()
+        self.assertEqual(foreign_issue.status, "submitted")
+        self.assertFalse(Notification.objects.filter(recipient=self.other, title="Director updated your issue").exists())
+
     def test_resident_cannot_open_director_dashboard_or_join_requests(self):
         self.activate_estate(self.resident)
         self.assertEqual(self.client.get(reverse("staff_dashboard")).status_code, 403)

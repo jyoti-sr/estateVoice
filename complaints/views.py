@@ -1,5 +1,6 @@
 import logging
 import secrets
+import hashlib
 from datetime import timedelta
 
 from django.contrib import messages
@@ -19,11 +20,37 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from .forms import CaseInsensitiveAuthenticationForm, CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, RegistrationEmailRequestForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm
-from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, RegistrationEmailVerification, ResidentConnection, ResidentProfile
+from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, RegistrationEmailVerification, ResidentConnection, ResidentProfile, SecurityRateLimit
 from .estate_addresses import LANE_NUMBERS
 
 
 logger = logging.getLogger(__name__)
+
+
+def rate_limited(request, scope, identity, *, limit, window_minutes):
+    """Return True once a database-backed IP or account/email limit is exceeded."""
+    client_ip = request.META.get("REMOTE_ADDR", "unknown")
+    now = timezone.now()
+    identities = (f"ip:{client_ip}", f"identity:{identity.lower()}")
+    for value in identities:
+        key = hashlib.sha256(f"{scope}:{value}".encode()).hexdigest()
+        with transaction.atomic():
+            try:
+                record = SecurityRateLimit.objects.select_for_update().get(key=key)
+            except SecurityRateLimit.DoesNotExist:
+                try:
+                    record = SecurityRateLimit.objects.create(key=key, window_started_at=now, attempts=0)
+                except IntegrityError:
+                    record = SecurityRateLimit.objects.select_for_update().get(key=key)
+            if record.window_started_at <= now - timedelta(minutes=window_minutes):
+                record.window_started_at = now
+                record.attempts = 0
+            if record.attempts >= limit:
+                record.save(update_fields=["window_started_at", "attempts", "updated_at"])
+                return True
+            record.attempts += 1
+            record.save(update_fields=["window_started_at", "attempts", "updated_at"])
+    return False
 
 
 def active_membership(request):
@@ -90,17 +117,24 @@ class EstateLoginView(LoginView):
 def password_reset_request(request):
     form = PasswordResetRequestForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        user = get_user_model().objects.filter(email__iexact=form.cleaned_data["email"], is_active=True).first()
+        email = form.cleaned_data["email"]
+        if rate_limited(request, "password-reset-request", email, limit=3, window_minutes=15):
+            messages.error(request, "Too many verification-code requests. Please try again in 15 minutes.")
+            return redirect("password_reset_request")
+        user = get_user_model().objects.filter(email__iexact=email, is_active=True).first()
         request.session.pop("password_reset_otp_id", None)
         request.session.pop("password_reset_user_id", None)
         if user:
-            PasswordResetOTP.objects.filter(user=user, used_at__isnull=True).delete()
             code = f"{secrets.randbelow(1_000_000):06d}"
-            otp = PasswordResetOTP.objects.create(
-                user=user,
-                code_hash=make_password(code),
-                expires_at=timezone.now() + timedelta(minutes=10),
-            )
+            with transaction.atomic():
+                # Lock this user's prior OTP rows before replacing them.
+                list(PasswordResetOTP.objects.select_for_update().filter(user=user, used_at__isnull=True))
+                PasswordResetOTP.objects.filter(user=user, used_at__isnull=True).delete()
+                otp = PasswordResetOTP.objects.create(
+                    user=user,
+                    code_hash=make_password(code),
+                    expires_at=timezone.now() + timedelta(minutes=10),
+                )
             request.session["password_reset_otp_id"] = otp.pk
             request.session["password_reset_user_id"] = user.pk
             try:
@@ -140,14 +174,26 @@ def password_reset_verify(request):
         return redirect("password_reset_request")
     form = PasswordResetOTPForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        if check_password(form.cleaned_data["code"], otp.code_hash):
-            request.session["password_reset_verified_otp_id"] = otp.pk
-            logger.info("event=password_reset_otp_verified user_id=%s", user_id)
-            return redirect("password_reset_confirm")
-        otp.attempts += 1
-        otp.save(update_fields=["attempts"])
-        form.add_error("code", "That verification code is not valid.")
-        logger.warning("event=password_reset_otp_rejected user_id=%s attempts=%s", user_id, otp.attempts)
+        if rate_limited(request, "password-reset-verify", str(user_id), limit=10, window_minutes=15):
+            form.add_error("code", "Too many verification attempts. Request a new code later.")
+        else:
+            with transaction.atomic():
+                otp = PasswordResetOTP.objects.select_for_update().filter(
+                    pk=otp_id, user_id=user_id, used_at__isnull=True
+                ).first()
+                if not otp or otp.expires_at <= timezone.now() or otp.attempts >= 5:
+                    request.session.pop("password_reset_otp_id", None)
+                    request.session.pop("password_reset_user_id", None)
+                    messages.error(request, "This verification code has expired. Request a new one.")
+                    return redirect("password_reset_request")
+                if check_password(form.cleaned_data["code"], otp.code_hash):
+                    request.session["password_reset_verified_otp_id"] = otp.pk
+                    logger.info("event=password_reset_otp_verified user_id=%s", user_id)
+                    return redirect("password_reset_confirm")
+                otp.attempts += 1
+                otp.save(update_fields=["attempts"])
+                form.add_error("code", "That verification code is not valid.")
+                logger.warning("event=password_reset_otp_rejected user_id=%s attempts=%s", user_id, otp.attempts)
     return render(request, "registration/password_reset_verify.html", {"form": form})
 
 
@@ -160,21 +206,28 @@ def password_reset_confirm(request):
         return redirect("password_reset_request")
     form = PasswordResetConfirmForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        try:
-            validate_password(form.cleaned_data["new_password1"], otp.user)
-        except ValidationError as error:
-            form.add_error("new_password1", error)
-        else:
-            otp.user.set_password(form.cleaned_data["new_password1"])
-            otp.user.save(update_fields=["password"])
-            otp.used_at = timezone.now()
-            otp.save(update_fields=["used_at"])
-            PasswordResetOTP.objects.filter(user=otp.user, used_at__isnull=True).exclude(pk=otp.pk).delete()
-            for key in ("password_reset_otp_id", "password_reset_user_id", "password_reset_verified_otp_id"):
-                request.session.pop(key, None)
-            logger.info("event=password_reset_completed user_id=%s", otp.user_id)
-            messages.success(request, "Your password has been updated. You can now log in.")
-            return redirect("login")
+        with transaction.atomic():
+            otp = PasswordResetOTP.objects.select_for_update().select_related("user").filter(
+                pk=otp_id, user_id=user_id, used_at__isnull=True
+            ).first()
+            if not otp or otp.expires_at <= timezone.now():
+                messages.error(request, "Your reset session has expired. Request a new code.")
+                return redirect("password_reset_request")
+            try:
+                validate_password(form.cleaned_data["new_password1"], otp.user)
+            except ValidationError as error:
+                form.add_error("new_password1", error)
+            else:
+                otp.user.set_password(form.cleaned_data["new_password1"])
+                otp.user.save(update_fields=["password"])
+                otp.used_at = timezone.now()
+                otp.save(update_fields=["used_at"])
+                PasswordResetOTP.objects.filter(user=otp.user, used_at__isnull=True).exclude(pk=otp.pk).delete()
+                for key in ("password_reset_otp_id", "password_reset_user_id", "password_reset_verified_otp_id"):
+                    request.session.pop(key, None)
+                logger.info("event=password_reset_completed user_id=%s", otp.user_id)
+                messages.success(request, "Your password has been updated. You can now log in.")
+                return redirect("login")
     return render(request, "registration/password_reset_confirm.html", {"form": form})
 
 
@@ -250,14 +303,27 @@ def registration_email_request(request):
     form = RegistrationEmailRequestForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         email = form.cleaned_data["email"]
-        if get_user_model().objects.filter(email__iexact=email).exists():
+        if rate_limited(request, "registration-email-request", email, limit=3, window_minutes=15):
+            form.add_error("email", "Too many verification-code requests. Please try again in 15 minutes.")
+        elif get_user_model().objects.filter(email__iexact=email).exists():
             form.add_error("email", "An account already exists for this email address.")
         else:
             code = f"{secrets.randbelow(1_000_000):06d}"
-            RegistrationEmailVerification.objects.update_or_create(
-                email=email,
-                defaults={"code_hash": make_password(code), "expires_at": timezone.now() + timedelta(minutes=10), "verified_at": None, "attempts": 0},
-            )
+            defaults = {"code_hash": make_password(code), "expires_at": timezone.now() + timedelta(minutes=10), "verified_at": None, "attempts": 0}
+            with transaction.atomic():
+                verification = RegistrationEmailVerification.objects.select_for_update().filter(email=email).first()
+                if verification:
+                    for field, value in defaults.items():
+                        setattr(verification, field, value)
+                    verification.save(update_fields=[*defaults.keys()])
+                else:
+                    try:
+                        RegistrationEmailVerification.objects.create(email=email, **defaults)
+                    except IntegrityError:
+                        verification = RegistrationEmailVerification.objects.select_for_update().get(email=email)
+                        for field, value in defaults.items():
+                            setattr(verification, field, value)
+                        verification.save(update_fields=[*defaults.keys()])
             request.session["registration_email_pending"] = email
             send_mail("Your EstateVoice registration code", f"Your verification code is {code}. It expires in 10 minutes.", None, [email])
             return redirect("registration_email_verify")
@@ -270,17 +336,23 @@ def registration_email_verify(request):
         return redirect("registration_email_request")
     form = PasswordResetOTPForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        verification = RegistrationEmailVerification.objects.filter(email=email, verified_at__isnull=True).first()
-        if verification and verification.expires_at > timezone.now() and verification.attempts < 5 and check_password(form.cleaned_data["code"], verification.code_hash):
-            verification.verified_at = timezone.now()
-            verification.save(update_fields=["verified_at"])
-            request.session["registration_verified_email"] = email
-            request.session.pop("registration_email_pending", None)
-            return redirect("register")
-        if verification:
-            verification.attempts += 1
-            verification.save(update_fields=["attempts"])
-        form.add_error("code", "That verification code is not valid or has expired.")
+        if rate_limited(request, "registration-email-verify", email, limit=10, window_minutes=15):
+            form.add_error("code", "Too many verification attempts. Request a new code later.")
+        else:
+            with transaction.atomic():
+                verification = RegistrationEmailVerification.objects.select_for_update().filter(
+                    email=email, verified_at__isnull=True
+                ).first()
+                if verification and verification.expires_at > timezone.now() and verification.attempts < 5 and check_password(form.cleaned_data["code"], verification.code_hash):
+                    verification.verified_at = timezone.now()
+                    verification.save(update_fields=["verified_at"])
+                    request.session["registration_verified_email"] = email
+                    request.session.pop("registration_email_pending", None)
+                    return redirect("register")
+                if verification:
+                    verification.attempts += 1
+                    verification.save(update_fields=["attempts"])
+                form.add_error("code", "That verification code is not valid or has expired.")
     return render(request, "registration/registration_email_verify.html", {"form": form, "email": email})
 
 
@@ -906,7 +978,11 @@ def track_community_issue(request, pk):
 
 @staff_required
 def staff_community_issue_detail(request, pk):
-    issue = get_object_or_404(CommunityIssue.objects.prefetch_related("updates__author"), pk=pk)
+    issue = get_object_or_404(
+        CommunityIssue.objects.prefetch_related("updates__author"),
+        pk=pk,
+        estate=request.estate,
+    )
     if request.method == "POST":
         form = StaffCommunityIssueUpdateForm(request.POST)
         if form.is_valid():
@@ -935,7 +1011,7 @@ def staff_community_issue_detail(request, pk):
                     message=f"{issue.title}: {issue.get_status_display()}.",
                     link=f"{reverse('community_issues')}#issue-{issue.pk}",
                 )
-            notify_estate_directors(request.estate, request.user, "Community issue updated", f"{issue.title} was updated to {issue.get_status_display()}.", f"{reverse('community_issues')}#issue-{issue.pk}")
+            notify_estate_directors(issue.estate, request.user, "Community issue updated", f"{issue.title} was updated to {issue.get_status_display()}.", f"{reverse('community_issues')}#issue-{issue.pk}")
             messages.success(request, "Community issue status was updated.")
             return redirect("staff_community_issue_detail", pk=issue.pk)
     else:

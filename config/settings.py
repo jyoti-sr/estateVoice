@@ -1,12 +1,18 @@
 import os
+import sys
 from pathlib import Path
 import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-change-before-production")
 # Never expose Django's technical exception pages unless debugging was explicitly
 # enabled for a local development environment.
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    if DEBUG or "test" in sys.argv:
+        SECRET_KEY = "local-development-or-test-key-only"
+    else:
+        raise RuntimeError("DJANGO_SECRET_KEY must be configured when DEBUG is false.")
 ALLOWED_HOSTS = [host for host in os.getenv(
     "DJANGO_ALLOWED_HOSTS",
     "localhost,127.0.0.1,estatevoice.onrender.com",
@@ -60,7 +66,12 @@ else:
             "NAME": BASE_DIR / "db.sqlite3",
         }
     }
-AUTH_PASSWORD_VALIDATORS = []
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
 LANGUAGE_CODE = "en-ie"
 TIME_ZONE = "Europe/Dublin"
 USE_I18N = True

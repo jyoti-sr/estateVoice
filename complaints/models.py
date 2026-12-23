@@ -94,6 +94,14 @@ class RegistrationEmailVerification(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class SecurityRateLimit(models.Model):
+    """Database-backed throttle state; key is a SHA-256 digest, never raw email/IP."""
+    key = models.CharField(max_length=64, unique=True)
+    window_started_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class Complaint(models.Model):
     """Private case: never displayed in the community board."""
     reference = models.CharField(max_length=20, unique=True, blank=True)
