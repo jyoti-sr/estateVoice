@@ -187,10 +187,15 @@ class CommunityComment(models.Model):
 
 
 class CommunityIssueUpdate(models.Model):
+    class ActivityType(models.TextChoices):
+        STATUS = "status", "Status update"
+        DETAILS = "details", "Issue details updated"
+
     issue = models.ForeignKey(CommunityIssue, on_delete=models.CASCADE, related_name="updates")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     message = models.TextField()
     status = models.CharField(max_length=30, choices=Status.choices)
+    activity_type = models.CharField(max_length=12, choices=ActivityType.choices, default=ActivityType.STATUS)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

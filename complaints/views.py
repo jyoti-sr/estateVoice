@@ -587,7 +587,22 @@ def edit_community_issue(request, pk):
     )
     form = CommunityIssueForm(request.POST or None, request.FILES or None, instance=issue)
     if request.method == "POST" and form.is_valid():
+        changed_labels = {
+            "title": "title",
+            "area": "location",
+            "summary": "description",
+            "show_author": "public author setting",
+        }
+        changed_fields = [changed_labels[name] for name in form.changed_data if name in changed_labels]
         form.save()
+        if changed_fields:
+            CommunityIssueUpdate.objects.create(
+                issue=issue,
+                author=request.user,
+                message=f"Issue details updated: {', '.join(changed_fields)}.",
+                status=issue.status,
+                activity_type=CommunityIssueUpdate.ActivityType.DETAILS,
+            )
         messages.success(request, "Your community issue was updated.")
         return redirect("community_issues")
     return render(request, "complaints/edit_community_issue.html", {"form": form, "issue": issue})

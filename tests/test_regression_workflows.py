@@ -244,6 +244,34 @@ class CommunityAndCaseRegressionTests(EstateVoiceTestCase):
         self.assertEqual(issue.status, "in_progress")
         self.assertTrue(Notification.objects.filter(recipient=self.resident, title="Director updated your issue").exists())
 
+    def test_owner_edit_is_recorded_in_the_community_issue_timeline(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate,
+            raised_by=self.resident,
+            title="Old title",
+            area="Garden",
+            summary="Original description.",
+            published=True,
+            show_author=True,
+        )
+        self.activate_estate(self.resident)
+        response = self.client.post(reverse("edit_community_issue", args=[issue.pk]), {
+            "title": "Updated title",
+            "area": "Garden",
+            "summary": "Updated description.",
+            "show_author": "on",
+        })
+
+        self.assertRedirects(response, reverse("community_issues"))
+        update = issue.updates.get()
+        self.assertEqual(update.activity_type, "details")
+        self.assertEqual(update.author, self.resident)
+        self.assertIn("title", update.message)
+        self.assertIn("description", update.message)
+        timeline = self.client.get(reverse("track_community_issue", args=[issue.pk]))
+        self.assertContains(timeline, "Issue details updated")
+        self.assertContains(timeline, self.resident.username)
+
     def test_profile_is_read_only(self):
         self.activate_estate(self.resident)
         self.assertEqual(self.client.get(reverse("profile")).status_code, 200)
