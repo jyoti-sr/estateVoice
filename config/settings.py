@@ -4,7 +4,9 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-change-before-production")
-DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() == "true"
+# Never expose Django's technical exception pages unless debugging was explicitly
+# enabled for a local development environment.
+DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
 ALLOWED_HOSTS = [host for host in os.getenv(
     "DJANGO_ALLOWED_HOSTS",
     "localhost,127.0.0.1,estatevoice.onrender.com",
