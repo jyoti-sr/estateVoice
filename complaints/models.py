@@ -3,6 +3,7 @@ import uuid
 
 from django.db import models
 from django.utils import timezone
+from .estate_addresses import LANE_CHOICES
 
 
 class Status(models.TextChoices):
@@ -52,16 +53,21 @@ class EstateMembership(models.Model):
 
 class ResidentProfile(models.Model):
     """Account details shared by a resident across their estate memberships."""
-    class HouseLane(models.TextChoices):
-        PARKLAND_PARK = "parkland_park", "Parkland Park"
-        PARKLAND_GARDEN = "parkland_garden", "Parkland Garden"
-
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="resident_profile")
     requested_role = models.CharField(max_length=12, choices=EstateMembership.Role.choices, default=EstateMembership.Role.RESIDENT)
-    house_lane = models.CharField(max_length=50, choices=HouseLane.choices, blank=True)
+    house_lane = models.CharField(max_length=50, choices=LANE_CHOICES, blank=True)
     house_number = models.CharField(max_length=50)
     privacy_consent_at = models.DateTimeField(null=True, blank=True)
     privacy_notice_version = models.CharField(max_length=20, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["house_lane", "house_number"],
+                condition=models.Q(house_lane__gt=""),
+                name="one_account_per_house_address",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.user.username} ({self.house_number})"

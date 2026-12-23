@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth import get_user_model
 from django.db.models import Q
+from .estate_addresses import LANE_CHOICES, LANE_NUMBERS
 from .models import Complaint, CommunityComment, CommunityIssue, DirectMessage, Estate, EstateMembership, ResidentProfile, Status
 
 
@@ -11,15 +12,8 @@ class ResidentRegistrationForm(UserCreationForm):
     email = forms.EmailField()
     requested_role = forms.ChoiceField(choices=EstateMembership.Role.choices, label="Role requested")
     consent = forms.BooleanField(label="I have read and agree to the Applicant Data Consent.", required=True)
-    house_lane = forms.ChoiceField(
-        choices=ResidentProfile.HouseLane.choices,
-        label="House lane",
-    )
-    house_number = forms.IntegerField(
-        min_value=1,
-        label="House number",
-        widget=forms.NumberInput(attrs={"min": 1, "step": 1}),
-    )
+    house_lane = forms.ChoiceField(choices=LANE_CHOICES, label="House lane")
+    house_number = forms.ChoiceField(choices=(), label="House number")
 
     class Meta(UserCreationForm.Meta):
         fields = ("first_name", "last_name", "house_lane", "house_number", "email", "username", "password1", "password2")
@@ -34,6 +28,26 @@ class ResidentRegistrationForm(UserCreationForm):
         if get_user_model().objects.filter(username__iexact=username).exists():
             raise forms.ValidationError("This username is already in use.")
         return username
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        lane = self.data.get("house_lane") or self.initial.get("house_lane")
+        numbers = LANE_NUMBERS.get(lane, (None, ()))[1]
+        self.fields["house_number"].choices = [(number, number) for number in numbers]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        lane = cleaned_data.get("house_lane")
+        house_number = cleaned_data.get("house_number")
+        allowed_numbers = LANE_NUMBERS.get(lane, (None, ()))[1]
+        if lane and house_number and house_number not in allowed_numbers:
+            self.add_error("house_number", "Choose a valid house number for the selected house lane.")
+        elif lane and house_number and ResidentProfile.objects.filter(
+            house_lane=lane,
+            house_number=house_number,
+        ).exists():
+            self.add_error("house_number", "An account is already registered for this house address.")
+        return cleaned_data
 
 
 class CaseInsensitiveAuthenticationForm(AuthenticationForm):

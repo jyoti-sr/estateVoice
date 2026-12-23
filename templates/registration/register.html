@@ -29,4 +29,21 @@
     <button>Create account</button>
   </form>
 </section>
+{{ house_numbers_by_lane|json_script:"house-numbers-by-lane" }}
+<script>
+  (() => {
+    const lane = document.getElementById("id_house_lane");
+    const number = document.getElementById("id_house_number");
+    const numbersByLane = JSON.parse(document.getElementById("house-numbers-by-lane").textContent);
+    const selectedNumber = number.value;
+    function updateHouseNumbers() {
+      const numbers = numbersByLane[lane.value] || [];
+      number.replaceChildren(new Option(numbers.length ? "Choose house number" : "Choose a house lane first", ""));
+      numbers.forEach((value) => number.add(new Option(value, value, false, value === selectedNumber)));
+      number.disabled = !numbers.length;
+    }
+    lane.addEventListener("change", () => { number.value = ""; updateHouseNumbers(); });
+    updateHouseNumbers();
+  })();
+</script>
 {% endblock %}

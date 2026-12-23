@@ -10,6 +10,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Prefetch, Q
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponseForbidden, JsonResponse
@@ -19,6 +20,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from .forms import CaseInsensitiveAuthenticationForm, CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, RegistrationEmailRequestForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm
 from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, RegistrationEmailVerification, ResidentConnection, ResidentProfile
+from .estate_addresses import LANE_NUMBERS
 
 
 logger = logging.getLogger(__name__)
@@ -216,21 +218,31 @@ def register(request):
             if not verification:
                 form.add_error("email", "Verify your email address again to continue.")
             else:
-                user = form.save()
-                ResidentProfile.objects.create(
-                    user=user,
-                    requested_role=form.cleaned_data["requested_role"],
-                    house_lane=form.cleaned_data["house_lane"],
-                    house_number=form.cleaned_data["house_number"],
-                    privacy_consent_at=timezone.now(),
-                    privacy_notice_version="v1",
-                )
-                verification.delete()
-                request.session.pop("registration_verified_email", None)
-                login(request, user)
-                messages.success(request, "Your resident account has been created. Select an estate to request access.")
-                return redirect("estate_home")
-    return render(request, "registration/register.html", {"form": form})
+                try:
+                    with transaction.atomic():
+                        user = form.save()
+                        ResidentProfile.objects.create(
+                            user=user,
+                            requested_role=form.cleaned_data["requested_role"],
+                            house_lane=form.cleaned_data["house_lane"],
+                            house_number=form.cleaned_data["house_number"],
+                            privacy_consent_at=timezone.now(),
+                            privacy_notice_version="v1",
+                        )
+                except IntegrityError:
+                    # The database constraint also covers two registrations
+                    # submitted for the same address at the same time.
+                    form.add_error("house_number", "An account is already registered for this house address.")
+                else:
+                    verification.delete()
+                    request.session.pop("registration_verified_email", None)
+                    login(request, user)
+                    messages.success(request, "Your resident account has been created. Select an estate to request access.")
+                    return redirect("estate_home")
+    return render(request, "registration/register.html", {
+        "form": form,
+        "house_numbers_by_lane": {lane: list(numbers) for lane, (_, numbers) in LANE_NUMBERS.items()},
+    })
 
 
 def registration_email_request(request):

@@ -9,10 +9,12 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.core import mail
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from complaints.forms import ResidentRegistrationForm
 from complaints.models import (
     Complaint,
     CommunityComment,
@@ -71,6 +73,53 @@ class EstateVoiceTestCase(TestCase):
 
 
 class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
+    def test_house_number_must_belong_to_selected_house_lane(self):
+        data = {
+            "first_name": "Address",
+            "last_name": "Tester",
+            "email": "address@example.com",
+            "requested_role": EstateMembership.Role.RESIDENT,
+            "house_lane": "parklands_parade",
+            "house_number": "50",
+            "username": "address-tester",
+            "password1": "Safe-password-123",
+            "password2": "Safe-password-123",
+            "consent": "on",
+        }
+        self.assertTrue(ResidentRegistrationForm(data=data).is_valid())
+        data["house_number"] = "51"
+        invalid_form = ResidentRegistrationForm(data=data)
+        self.assertFalse(invalid_form.is_valid())
+        self.assertIn("house_number", invalid_form.errors)
+
+    def test_only_one_account_can_use_a_house_address(self):
+        ResidentProfile.objects.create(
+            user=self.resident,
+            house_lane="parklands_parade",
+            house_number="50",
+        )
+        form = ResidentRegistrationForm(data={
+            "first_name": "Second",
+            "last_name": "Person",
+            "email": "second@example.com",
+            "requested_role": EstateMembership.Role.RESIDENT,
+            "house_lane": "parklands_parade",
+            "house_number": "50",
+            "username": "second-person",
+            "password1": "Safe-password-123",
+            "password2": "Safe-password-123",
+            "consent": "on",
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn("already registered", form.errors["house_number"][0])
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ResidentProfile.objects.create(
+                user=self.director,
+                house_lane="parklands_parade",
+                house_number="50",
+            )
+
     def test_registration_is_blocked_until_email_is_verified(self):
         response = self.client.get(reverse("register"))
         self.assertRedirects(response, reverse("registration_email_request"))
@@ -92,8 +141,8 @@ class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
             "last_name": "User",
             "email": email.upper(),
             "requested_role": EstateMembership.Role.RESIDENT,
-            "house_lane": ResidentProfile.HouseLane.PARKLAND_PARK,
-            "house_number": 12,
+            "house_lane": "parklands_park",
+            "house_number": 13,
             "username": "New.User",
             "password1": "Safe-password-123",
             "password2": "Safe-password-123",
