@@ -136,6 +136,21 @@ class CommunityAndCaseRegressionTests(EstateVoiceTestCase):
         self.assertFalse(issue.show_author)
         self.assertTrue(Notification.objects.filter(recipient=self.director, title="New community issue").exists())
 
+    def test_resident_private_case_notifies_director_without_private_description(self):
+        self.activate_estate(self.resident)
+        response = self.client.post(reverse("raise_complaint"), {
+            "category": "Noise",
+            "location": "Private apartment",
+            "description": "Private information that must not appear in the notification.",
+        })
+
+        complaint = Complaint.objects.get(raised_by=self.resident)
+        self.assertRedirects(response, reverse("complaint_detail", args=[complaint.pk]))
+        notification = Notification.objects.get(recipient=self.director, title="New private case")
+        self.assertIn(complaint.reference, notification.message)
+        self.assertNotIn(complaint.description, notification.message)
+        self.assertEqual(notification.link, reverse("staff_case_detail", args=[complaint.pk]))
+
     def test_anonymous_community_issue_hides_reporter_from_residents(self):
         issue = CommunityIssue.objects.create(
             estate=self.estate,

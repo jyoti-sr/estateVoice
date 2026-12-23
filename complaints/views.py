@@ -514,6 +514,19 @@ def raise_complaint(request):
         complaint.raised_by = request.user
         complaint.estate = request.estate
         complaint.save()
+        notify_estate_directors(
+            request.estate,
+            request.user,
+            "New private case",
+            f"{complaint.reference}: a new {complaint.category} case needs review.",
+            reverse("staff_case_detail", kwargs={"pk": complaint.pk}),
+        )
+        logger.info(
+            "event=private_case_created complaint_id=%s user_id=%s estate_id=%s",
+            complaint.pk,
+            request.user.pk,
+            request.estate.pk,
+        )
         messages.success(request, f"Your private case {complaint.reference} was submitted.")
         return redirect("complaint_detail", pk=complaint.pk)
     return render(request, "complaints/raise_complaint.html", {"form": form})
