@@ -113,6 +113,13 @@ class EstateLoginView(LoginView):
         logger.info("event=login_succeeded user_id=%s", form.get_user().pk)
         return super().form_valid(form)
 
+    def form_invalid(self, form):
+        # Count only failed logins, so successful logins are never throttled.
+        username = self.request.POST.get("username", "")
+        if rate_limited(self.request, "login-failure", username, limit=5, window_minutes=15):
+            form.add_error(None, "Too many unsuccessful login attempts. Please try again in 15 minutes.")
+        return super().form_invalid(form)
+
 
 def password_reset_request(request):
     form = PasswordResetRequestForm(request.POST or None)
@@ -369,6 +376,8 @@ def registration_consent(request):
 @require_GET
 def username_availability(request):
     username = request.GET.get("username", "").strip().lower()
+    if rate_limited(request, "username-availability", username or "empty", limit=30, window_minutes=1):
+        return JsonResponse({"available": False, "message": "Too many checks. Please wait a minute."}, status=429)
     if len(username) < 3:
         return JsonResponse({"available": False, "message": "Enter at least 3 characters."})
     exists = get_user_model().objects.filter(username__iexact=username).exists()
@@ -612,6 +621,9 @@ def dashboard(request):
 def raise_complaint(request):
     form = ComplaintForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
+        if rate_limited(request, "private-case-create", str(request.user.pk), limit=5, window_minutes=60):
+            messages.error(request, "Too many private-case submissions. Please try again later.")
+            return redirect("raise_complaint")
         complaint = form.save(commit=False)
         complaint.raised_by = request.user
         complaint.estate = request.estate
@@ -668,6 +680,9 @@ def delete_complaint(request, pk):
 def raise_community_issue(request):
     form = CommunityIssueForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
+        if rate_limited(request, "community-issue-create", str(request.user.pk), limit=5, window_minutes=60):
+            messages.error(request, "Too many community-issue submissions. Please try again later.")
+            return redirect("raise_community_issue")
         issue = form.save(commit=False)
         issue.raised_by = request.user
         issue.estate = request.estate
@@ -758,6 +773,9 @@ def add_community_comment(request, pk):
         return redirect("community_issues")
     form = CommentForm(request.POST)
     if form.is_valid():
+        if rate_limited(request, "community-comment", str(request.user.pk), limit=10, window_minutes=1):
+            messages.error(request, "Too many comments. Please wait a minute.")
+            return redirect("community_issues")
         comment = form.save(commit=False)
         comment.issue = issue
         comment.author = request.user
@@ -787,6 +805,9 @@ def add_community_comment(request, pk):
 def react_to_community_issue(request, pk, kind):
     if kind not in CommunityReaction.Kind.values:
         raise Http404("Reaction not found")
+    if rate_limited(request, "community-reaction", str(request.user.pk), limit=30, window_minutes=1):
+        messages.error(request, "Too many reactions. Please wait a minute.")
+        return redirect("community_issues")
     issue = get_object_or_404(CommunityIssue, pk=pk, published=True, estate=request.estate)
     reaction, created = CommunityReaction.objects.get_or_create(issue=issue, user=request.user, defaults={"kind": kind})
     if not created and reaction.kind == kind:
@@ -810,6 +831,11 @@ def react_to_community_issue(request, pk, kind):
 @estate_required
 @require_POST
 def share_community_issue(request, pk):
+    if rate_limited(request, "community-share", str(request.user.pk), limit=10, window_minutes=1):
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"error": "Too many shares. Please wait a minute."}, status=429)
+        messages.error(request, "Too many shares. Please wait a minute.")
+        return redirect("community_issues")
     issue = get_object_or_404(CommunityIssue, pk=pk, published=True, estate=request.estate)
     CommunityIssue.objects.filter(pk=issue.pk).update(share_count=F("share_count") + 1)
     issue.refresh_from_db(fields=["share_count"])
@@ -830,6 +856,9 @@ def share_community_issue(request, pk):
 @estate_required
 @require_POST
 def report_community_issue(request, pk):
+    if rate_limited(request, "community-report", str(request.user.pk), limit=10, window_minutes=60):
+        messages.error(request, "Too many reports. Please try again later.")
+        return redirect("community_issues")
     issue = get_object_or_404(CommunityIssue, pk=pk, published=True, estate=request.estate)
     reporter_profile = getattr(request.user, "resident_profile", None)
     if reporter_profile:
@@ -1061,6 +1090,9 @@ def resident_directory(request):
 @estate_required
 @require_POST
 def send_connection_request(request, pk):
+    if rate_limited(request, "connection-request", str(request.user.pk), limit=5, window_minutes=60):
+        messages.error(request, "Too many connection requests. Please try again later.")
+        return redirect("resident_directory")
     resident = get_object_or_404(connectable_user_queryset(request.estate), pk=pk)
     if resident.pk == request.user.pk:
         raise Http404("Resident not found")
@@ -1145,6 +1177,9 @@ def direct_message_thread(request, pk):
     DirectMessage.objects.filter(sender=partner, recipient=request.user, estate=request.estate, read_at__isnull=True).update(read_at=timezone.now())
     form = DirectMessageForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
+        if rate_limited(request, "direct-message", str(request.user.pk), limit=20, window_minutes=1):
+            messages.error(request, "Too many messages. Please wait a minute.")
+            return redirect("direct_message_thread", pk=partner.pk)
         message = form.save(commit=False)
         message.sender = request.user
         message.recipient = partner

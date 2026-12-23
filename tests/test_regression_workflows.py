@@ -188,6 +188,25 @@ class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Too many verification-code requests")
 
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_expired_unfinished_registration_can_request_a_new_code_with_same_email(self):
+        email = "unfinished@example.com"
+        RegistrationEmailVerification.objects.create(
+            email=email,
+            code_hash=make_password("123456"),
+            expires_at=timezone.now() - timedelta(minutes=1),
+            verified_at=timezone.now() - timedelta(minutes=20),
+        )
+
+        response = self.client.post(reverse("registration_email_request"), {"email": email})
+
+        self.assertRedirects(response, reverse("registration_email_verify"))
+        verification = RegistrationEmailVerification.objects.get(email=email)
+        self.assertIsNone(verification.verified_at)
+        self.assertGreater(verification.expires_at, timezone.now())
+        self.assertFalse(User.objects.filter(email__iexact=email).exists())
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_registration_otp_stops_after_five_invalid_attempts(self):
         RegistrationEmailVerification.objects.create(
             email="verify@example.com",
@@ -217,8 +236,57 @@ class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
         })
         self.assertRedirects(response, reverse("estate_home"))
 
+    def test_failed_logins_are_rate_limited(self):
+        for _ in range(5):
+            self.client.post(reverse("login"), {"username": self.resident.username, "password": "wrong-password"})
+        response = self.client.post(reverse("login"), {"username": self.resident.username, "password": "wrong-password"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Too many unsuccessful login attempts")
+
 
 class CommunityAndCaseRegressionTests(EstateVoiceTestCase):
+    def test_community_user_content_is_html_escaped(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate,
+            raised_by=self.resident,
+            title="<script>alert('issue')</script>",
+            area="Garden",
+            summary="<img src=x onerror=alert('summary')>",
+            published=True,
+        )
+        CommunityComment.objects.create(
+            issue=issue,
+            author=self.resident,
+            message="<script>alert('comment')</script>",
+            is_approved=True,
+        )
+        self.activate_estate(self.resident)
+
+        response = self.client.get(reverse("community_issues"))
+        content = response.content.decode()
+        self.assertNotIn("<script>alert('issue')</script>", content)
+        self.assertNotIn("<script>alert('comment')</script>", content)
+        self.assertIn("&lt;script&gt;alert(&#x27;issue&#x27;)&lt;/script&gt;", content)
+        self.assertIn("&lt;script&gt;alert(&#x27;comment&#x27;)&lt;/script&gt;", content)
+
+    def test_community_comments_are_rate_limited(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate,
+            raised_by=self.resident,
+            title="Comment limit",
+            area="Garden",
+            summary="Test issue.",
+            published=True,
+        )
+        self.activate_estate(self.resident)
+        for index in range(10):
+            self.client.post(reverse("add_community_comment", args=[issue.pk]), {"message": f"Comment {index}"})
+        response = self.client.post(reverse("add_community_comment", args=[issue.pk]), {"message": "Blocked comment"})
+
+        self.assertRedirects(response, reverse("community_issues"))
+        self.assertEqual(issue.comments.count(), 10)
+
     def test_resident_can_raise_community_issue_and_director_is_notified(self):
         self.activate_estate(self.resident)
         response = self.client.post(reverse("raise_community_issue"), {
