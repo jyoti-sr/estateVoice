@@ -11,7 +11,14 @@ class EstateAdmin(admin.ModelAdmin):
 class EstateMembershipAdmin(admin.ModelAdmin):
     list_display = ("user", "estate", "role", "status", "created_at")
     list_filter = ("estate", "role", "status")
-    actions = ["approve_director_requests"]
+    actions = ["approve_membership_requests", "approve_director_requests"]
+
+    @admin.action(description="Approve selected Resident/Management requests")
+    def approve_membership_requests(self, request, queryset):
+        queryset.filter(
+            role__in=[EstateMembership.Role.RESIDENT, EstateMembership.Role.MANAGEMENT],
+            status=EstateMembership.Status.PENDING,
+        ).update(status=EstateMembership.Status.APPROVED)
 
     @admin.action(description="Approve selected Director access requests")
     def approve_director_requests(self, request, queryset):
