@@ -531,6 +531,29 @@ class EstateAndMessagingRegressionTests(EstateVoiceTestCase):
 
         self.assertNotContains(response, "Secret other-estate issue")
 
+    def test_community_search_with_ci_prefix_lists_all_estate_issues(self):
+        CommunityIssue.objects.create(
+            estate=self.estate,
+            raised_by=self.resident,
+            title="First CI issue",
+            area="Road",
+            summary="First issue.",
+            published=True,
+        )
+        CommunityIssue.objects.create(
+            estate=self.estate,
+            raised_by=self.resident,
+            title="Second CI issue",
+            area="Garden",
+            summary="Second issue.",
+            published=True,
+        )
+        self.activate_estate(self.resident)
+        response = self.client.get(reverse("community_issues"), {"q": "CI"})
+
+        self.assertContains(response, "First CI issue")
+        self.assertContains(response, "Second CI issue")
+
     def test_opening_notification_bell_marks_normal_notifications_read(self):
         notification = Notification.objects.create(
             recipient=self.resident,

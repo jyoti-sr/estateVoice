@@ -579,10 +579,11 @@ def community_issues(request):
         selected_filter = "all"
     if issue_query:
         issue_id = issue_query.removeprefix("CI-").removeprefix("ci-")
-        search_filter = Q(title__icontains=issue_query) | Q(area__icontains=issue_query) | Q(summary__icontains=issue_query)
-        if issue_id.isdigit():
-            search_filter |= Q(pk=int(issue_id))
-        issues = issues.filter(search_filter)
+        if issue_query.lower() not in {"ci", "ci-"}:
+            search_filter = Q(title__icontains=issue_query) | Q(area__icontains=issue_query) | Q(summary__icontains=issue_query)
+            if issue_id.isdigit():
+                search_filter |= Q(pk=int(issue_id))
+            issues = issues.filter(search_filter)
     issues = issues.select_related("raised_by").annotate(
         likes_total=Count("reactions", filter=Q(reactions__kind=CommunityReaction.Kind.LIKE), distinct=True),
         comments_total=Count("comments", filter=Q(comments__is_approved=True), distinct=True),

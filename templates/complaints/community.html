@@ -133,7 +133,8 @@
         <div class="post-stats">
           <span>👍 {{ issue.likes_total }}</span>
           <div class="post-stat-actions">
-            <button type="button" data-comment-count="{{ issue.pk }}" data-comment-total="{{ issue.comments_total }}" data-share-count="{{ issue.share_count }}" onclick="showPostPanel('{{ issue.pk }}', 'comments')">{{ issue.comments_total }} comments · {{ issue.share_count }} shares</button>
+            <button type="button" data-comment-count="{{ issue.pk }}" data-comment-total="{{ issue.comments_total }}" onclick="showPostPanel('{{ issue.pk }}', 'comments')">{{ issue.comments_total }} comments</button>
+            <span data-share-count="{{ issue.pk }}">{{ issue.share_count }} shares</span>
             <button type="button" onclick="showPostPanel('{{ issue.pk }}', 'reports')">{{ issue.reports.count }} report{{ issue.reports.count|pluralize }}</button>
           </div>
         </div>
@@ -234,9 +235,8 @@
     if (!response.ok) return;
 
     const data = await response.json();
-    const count = document.querySelector('[data-comment-count="' + issueId + '"]');
-    count.dataset.shareCount = data.share_count;
-    count.textContent = count.dataset.commentTotal + ' comments · ' + data.share_count + ' shares';
+    const shareCount = document.querySelector('[data-share-count="' + issueId + '"]');
+    if (shareCount) shareCount.textContent = data.share_count + ' shares';
     const feedback = document.getElementById('share-feedback-' + issueId);
     feedback.textContent = navigator.share ? 'Share opened' : 'Post link copied';
     setTimeout(() => { feedback.textContent = ''; }, 2500);
@@ -256,7 +256,7 @@
     const id = form.dataset.asyncComment;
     const list = document.getElementById('comment-list-' + id);
     const item = document.createElement('div'); item.className = 'comment'; item.textContent = data.author + ' ' + data.message; list.append(item);
-    const count = document.querySelector('[data-comment-count="' + id + '"]'); count.dataset.commentTotal = data.count; count.textContent = data.count + ' comments · ' + count.dataset.shareCount + ' shares';
+    const count = document.querySelector('[data-comment-count="' + id + '"]'); count.dataset.commentTotal = data.count; count.textContent = data.count + ' comments';
     form.reset();
   }));
   document.querySelectorAll('[data-edit-comment]').forEach((form) => form.addEventListener('submit', async (event) => {
@@ -277,7 +277,7 @@
     const data = await response.json();
     document.getElementById('comment-' + form.dataset.deleteComment).remove();
     const count = document.querySelector('[data-comment-count="' + form.dataset.issue + '"]');
-    count.dataset.commentTotal = data.count; count.textContent = data.count + ' comments · ' + count.dataset.shareCount + ' shares';
+    count.dataset.commentTotal = data.count; count.textContent = data.count + ' comments';
   }));
 </script>
 {% endblock %}
