@@ -72,6 +72,14 @@
     {% endfor %}
   </section>
 
+  <section class="case-section">
+    <h2>Issues I reported</h2>
+    <p>Community posts you have reported for Director review.</p>
+    {% for issue in my_reported_issues %}
+      <article class="card case-row"><div><h2><a href="{% url 'community_issues' %}#issue-{{ issue.pk }}">{{ issue.reference }} — {{ issue.title }}</a></h2><p>{{ issue.area }} · Raised by {% if issue.raised_by %}{{ issue.raised_by.username }}{% else %}Unknown resident{% endif %}</p></div><span class="status">{{ issue.get_status_display }}</span></article>
+    {% empty %}<p>You have not reported any community issues.</p>{% endfor %}
+  </section>
+
   {% if is_case_worker %}
     <section class="work-queue">
       <h2>My work queue</h2>

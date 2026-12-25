@@ -630,6 +630,9 @@ def dashboard(request):
             raised_by=request.user,
             estate=request.estate,
         ).order_by("-updated_at"),
+        "my_reported_issues": CommunityIssue.objects.filter(
+            estate=request.estate, reports__reported_by=request.user,
+        ).distinct().order_by("-updated_at"),
     })
 
 
