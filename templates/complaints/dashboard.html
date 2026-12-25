@@ -37,7 +37,6 @@
         </div>
         <div class="case-actions">
           <span class="status">{{ complaint.get_status_display }}</span>
-          <a href="{% url 'complaint_detail' complaint.pk %}">View</a>
           {% if complaint.status == 'submitted' %}<a href="{% url 'edit_complaint' complaint.pk %}">Edit</a>
           <form method="post" action="{% url 'delete_complaint' complaint.pk %}" onsubmit="return confirm('Delete this private case?');">
             {% csrf_token %}
