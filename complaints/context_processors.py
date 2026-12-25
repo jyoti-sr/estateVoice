@@ -50,7 +50,7 @@ def estatevoice_navigation(request):
         candidate_id = int(requested_partner_id)
         if any(contact.pk == candidate_id for contact in message_contacts):
             request.session["active_message_partner_id"] = candidate_id
-    active_partner_id = request.session.get("active_message_partner_id")
+    active_partner_id = int(requested_partner_id) if requested_partner_id and requested_partner_id.isdigit() else None
     if active_partner_id:
         active_partner = next((contact for contact in message_contacts if contact.pk == active_partner_id), None)
         if active_partner:

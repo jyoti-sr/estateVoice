@@ -979,7 +979,13 @@ def staff_dashboard(request):
 @staff_required
 def staff_all_records(request, section):
     if section == "cases":
-        records = Complaint.objects.filter(estate=request.estate).select_related("raised_by", "assigned_to")
+        records = Complaint.objects.filter(estate=request.estate).select_related("raised_by", "assigned_to").order_by("-created_at")
+        start_date = parse_date(request.GET.get("start_date", ""))
+        end_date = parse_date(request.GET.get("end_date", ""))
+        if start_date:
+            records = records.filter(created_at__date__gte=start_date)
+        if end_date:
+            records = records.filter(created_at__date__lte=end_date)
         template = "complaints/staff_all_cases.html"
     elif section == "reported":
         records = CommunityIssue.objects.filter(

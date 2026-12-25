@@ -315,6 +315,29 @@ class MessagingAndSharingNegativeRegressionTests(EstateVoiceTestCase):
         response = self.client.post(reverse("create_estate"), {"name": "Admin Estate"})
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Estate.objects.filter(name="Admin Estate").exists())
+
+    def test_director_dashboard_shows_actual_reporter(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate, raised_by=self.resident, title="Parking obstruction",
+            area="Block C", summary="Reported post", published=True,
+        )
+        CommunityReport.objects.create(issue=issue, reported_by=self.other)
+        self.activate(self.director)
+        response = self.client.get(reverse("staff_dashboard"))
+        self.assertEqual(response.status_code, 200)
+        reported_issue = response.context["reported_issues"].get(pk=issue.pk)
+        self.assertEqual(list(reported_issue.reports.values_list("reported_by__username", flat=True)), [self.other.username])
+        self.assertNotEqual(self.other.username, issue.raised_by.username)
+
+    def test_message_drawer_does_not_auto_open_on_other_pages(self):
+        self.accepted_connection()
+        self.activate(self.resident)
+        session = self.client.session
+        session["active_message_partner_id"] = self.director.pk
+        session.save()
+        response = self.client.get(reverse("estate_home"))
+        self.assertFalse(response.context["open_message_drawer"])
+        self.assertIsNone(response.context["global_active_message_partner"])
         self.assertEqual(settings.SECURE_HSTS_SECONDS, 0)  # HTTP test client/local development
 
     def test_login_accepts_username_regardless_of_case(self):

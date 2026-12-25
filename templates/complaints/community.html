@@ -127,7 +127,7 @@
         </header>
         <div class="post-body"><h2>{{ issue.title }}</h2><p>{{ issue.summary }}</p></div>
         {% if is_director_user and issue.raised_by %}
-          <p class="director-reporter"><strong>Reported by:</strong> {{ issue.raised_by.username }}{% if not issue.show_author %} <small>— asked to remain anonymous publicly</small>{% endif %}</p>
+          <p class="director-reporter"><strong>Raised by:</strong> {{ issue.raised_by.username }}{% if not issue.show_author %} <small>— asked to remain anonymous publicly</small>{% endif %}</p>
         {% endif %}
         {% if issue.image %}<img class="post-image" src="{{ issue.image.url }}" alt="Image attached to {{ issue.title }}">{% endif %}
         <div class="post-stats">
