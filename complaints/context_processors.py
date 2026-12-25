@@ -58,4 +58,5 @@ def estatevoice_navigation(request):
         "message_contacts": message_contacts,
         "global_active_message_partner": active_partner,
         "global_active_messages": active_messages,
+        "open_message_drawer": bool(active_partner),
     }
