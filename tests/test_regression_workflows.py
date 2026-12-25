@@ -274,6 +274,47 @@ class MessagingAndSharingNegativeRegressionTests(EstateVoiceTestCase):
         response = self.client.post(reverse("share_community_issue", args=[issue.pk]), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         self.assertEqual(response.status_code, 200)
         self.assertJSONEqual(response.content, {"share_count": 1})
+
+    def accepted_connection(self):
+        return ResidentConnection.objects.create(
+            sender=self.resident, recipient=self.director, estate=self.estate,
+            status=ResidentConnection.Status.ACCEPTED,
+        )
+
+    def test_private_message_notifies_only_selected_recipient(self):
+        self.accepted_connection()
+        self.activate(self.resident)
+        response = self.client.post(
+            reverse("direct_message_thread", args=[self.director.pk]),
+            {"body": "Hello director"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        notification = Notification.objects.get(title__startswith="New message from")
+        self.assertEqual(notification.recipient_id, self.director.pk)
+        self.assertFalse(Notification.objects.filter(recipient=self.other, title__startswith="New message from").exists())
+
+    def test_unread_count_is_per_sender_and_clears_when_chat_opens(self):
+        self.accepted_connection()
+        DirectMessage.objects.create(sender=self.director, recipient=self.resident, estate=self.estate, body="Unread")
+        self.activate(self.resident)
+        response = self.client.get(reverse("estate_home"))
+        contact = next(c for c in response.context["message_contacts"] if c.pk == self.director.pk)
+        self.assertEqual(contact.message_unread_count, 1)
+        self.client.get(reverse("direct_message_thread", args=[self.director.pk]))
+        self.assertFalse(DirectMessage.objects.filter(sender=self.director, recipient=self.resident, read_at__isnull=True).exists())
+
+    def test_non_admin_cannot_create_estate(self):
+        self.activate(self.resident)
+        response = self.client.get(reverse("create_estate"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_can_create_estate(self):
+        self.resident.is_staff = True
+        self.resident.save(update_fields=["is_staff"])
+        self.activate(self.resident)
+        response = self.client.post(reverse("create_estate"), {"name": "Admin Estate"})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Estate.objects.filter(name="Admin Estate").exists())
         self.assertEqual(settings.SECURE_HSTS_SECONDS, 0)  # HTTP test client/local development
 
     def test_login_accepts_username_regardless_of_case(self):

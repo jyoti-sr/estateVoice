@@ -59,7 +59,7 @@ def estatevoice_navigation(request):
                 estate_id=request.session.get("active_estate_id"), read_at__isnull=True,
             ).update(read_at=timezone.now())
             active_partner.message_unread_count = 0
-            active_partner.username = active_partner.username.split(" (")[0]
+            active_partner.username = active_partner.username.split(" •")[0]
             active_messages = DirectMessage.objects.filter(
                 Q(sender=request.user, recipient=active_partner) | Q(sender=active_partner, recipient=request.user),
                 estate_id=request.session.get("active_estate_id"),
@@ -69,7 +69,9 @@ def estatevoice_navigation(request):
         "is_dgm_user": is_dgm,
         "active_estate_name": membership.estate.name if membership else None,
         "unread_notification_count": request.user.estatevoice_notifications.filter(is_read=False).exclude(title="New direct message").count(),
-        "unread_message_count": 0,
+        "unread_message_count": DirectMessage.objects.filter(
+            recipient=request.user, estate_id=request.session.get("active_estate_id"), read_at__isnull=True,
+        ).exists(),
         "message_contacts": message_contacts,
         "global_active_message_partner": active_partner,
         "global_active_messages": active_messages,
