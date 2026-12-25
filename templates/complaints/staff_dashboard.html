@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block content %}
 <style>
-  .staff-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:1rem}.staff-card h2{margin-top:0;font-size:1.1rem}.staff-item{display:flex;justify-content:space-between;gap:1rem;padding:.8rem 0;border-top:1px solid var(--line)}.staff-item:first-of-type{border-top:0}.staff-item>div{min-width:0}.staff-item p{margin:.2rem 0;color:#58706f;font-size:.88rem}.staff-item .status{flex:0 0 90px;width:90px;text-align:center;align-self:flex-start}@media(max-width:850px){.staff-grid{grid-template-columns:1fr}}
+  .staff-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}.staff-card h2{margin-top:0;font-size:1.1rem}.staff-item{display:flex;justify-content:space-between;gap:1rem;padding:.8rem 0;border-top:1px solid var(--line)}.staff-item:first-of-type{border-top:0}.staff-item>div{min-width:0}.staff-item p{margin:.2rem 0;color:#58706f;font-size:.88rem}.staff-item .status{flex:0 0 90px;width:90px;text-align:center;align-self:flex-start}@media(max-width:850px){.staff-grid{grid-template-columns:1fr}}
 </style>
 <h1>Director dashboard</h1><p>Daily operational view of resident cases and community activity.</p>
 <div class="staff-grid">

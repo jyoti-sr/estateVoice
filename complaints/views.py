@@ -700,7 +700,7 @@ def delete_complaint(request, pk):
 def raise_community_issue(request):
     form = CommunityIssueForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
-        if rate_limited(request, "community-issue-create", str(request.user.pk), limit=5, window_minutes=60):
+        if rate_limited(request, "community-issue-create", str(request.user.pk), limit=10, window_minutes=60):
             messages.error(request, "Too many community-issue submissions. Please try again later.")
             return redirect("raise_community_issue")
         issue = form.save(commit=False)
