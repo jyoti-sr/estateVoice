@@ -2,11 +2,18 @@ import logging
 import os
 
 from django.apps import apps
-from django.db.models.signals import post_migrate
+from django.db.models.signals import post_migrate, pre_save
 from django.dispatch import receiver
 
 
 logger = logging.getLogger(__name__)
+
+
+@receiver(pre_save)
+def normalize_username(sender, instance, **kwargs):
+    """Keep every Django user username lowercase, including Admin-created users."""
+    if sender._meta.label_lower == "auth.user" and instance.username:
+        instance.username = instance.username.strip().lower()
 
 
 @receiver(post_migrate)

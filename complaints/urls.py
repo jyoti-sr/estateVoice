@@ -39,6 +39,7 @@ urlpatterns = [
     path("notifications/", views.user_notifications, name="user_notifications"),
     path("notifications/read/", views.mark_user_notifications_read, name="mark_user_notifications_read"),
     path("staff/", views.staff_dashboard, name="staff_dashboard"),
+    path("staff/all/<str:section>/", views.staff_all_records, name="staff_all_records"),
     path("staff/cases/<int:pk>/", views.staff_case_detail, name="staff_case_detail"),
     path("issues/<int:pk>/track/", views.track_community_issue, name="track_community_issue"),
     path("staff/community-issues/<int:pk>/", views.staff_community_issue_detail, name="staff_community_issue_detail"),

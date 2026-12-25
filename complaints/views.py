@@ -162,6 +162,8 @@ def password_reset_request(request):
             logger.info("event=password_reset_otp_sent user_id=%s", user.pk)
         else:
             logger.warning("event=password_reset_requested_unknown_email")
+            messages.success(request, "If that email address has an account, we have sent a verification code.")
+            return redirect("password_reset_request")
         messages.success(request, "If that email address has an account, we have sent a verification code.")
         return redirect("password_reset_verify")
     return render(request, "registration/password_reset_request.html", {"form": form})
@@ -968,6 +970,26 @@ def staff_dashboard(request):
         "unread_notifications": request.user.estatevoice_notifications.filter(is_read=False)[:6],
         "is_dgm_only": is_dgm_only,
     })
+
+
+@staff_required
+def staff_all_records(request, section):
+    if section == "cases":
+        records = Complaint.objects.filter(estate=request.estate).select_related("raised_by", "assigned_to")
+        template = "complaints/staff_all_cases.html"
+    elif section == "reported":
+        records = CommunityIssue.objects.filter(
+            estate=request.estate, reports__isnull=False
+        ).annotate(report_total=Count("reports")).prefetch_related("reports__reported_by").distinct()
+        template = "complaints/staff_all_reported.html"
+    elif section == "community":
+        records = CommunityIssue.objects.filter(
+            estate=request.estate, published=True
+        ).select_related("raised_by").order_by("-created_at")
+        template = "complaints/staff_all_community.html"
+    else:
+        raise Http404("Staff section not found")
+    return render(request, template, {"records": records})
 
 
 @staff_required

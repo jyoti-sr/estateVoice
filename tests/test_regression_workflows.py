@@ -81,6 +81,11 @@ class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
         self.assertJSONEqual(taken.content, {"available": False, "message": "That username is already in use. Try another one."})
         self.assertJSONEqual(available.content, {"available": True, "message": "Username is available."})
 
+    def test_user_model_normalizes_username_to_lowercase(self):
+        account = User.objects.create_user("MixedCaseUser", password="Safe-password-123")
+        account.refresh_from_db()
+        self.assertEqual(account.username, "mixedcaseuser")
+
     def test_house_number_must_belong_to_selected_house_lane(self):
         data = {
             "first_name": "Address",
@@ -179,6 +184,12 @@ class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
 
         self.assertRedirects(response, reverse("password_reset_request"))
         self.assertEqual(len(mail.outbox), 3)
+
+    def test_password_reset_unknown_email_does_not_open_an_otp_error_page(self):
+        response = self.client.post(reverse("password_reset_request"), {"email": "unknown@example.com"})
+
+        self.assertRedirects(response, reverse("password_reset_request"))
+        self.assertContains(response, "If that email address has an account, we have sent a verification code.")
 
     def test_registration_code_request_is_rate_limited(self):
         for _ in range(3):

@@ -17,7 +17,7 @@
 
 <div class="staff-grid">
   <section class="card staff-card">
-    <h2>Private case queue <span class="count">{{ case_queue|length }}</span></h2>
+    <h2>Private case queue <span class="count">{{ case_queue|length }}</span> <a href="{% url 'staff_all_records' 'cases' %}">See all</a></h2>
     {% for case in case_queue %}
       <div class="staff-item">
         <div><strong><a href="{% url 'staff_case_detail' case.pk %}">{{ case.reference }} — {{ case.category }}</a></strong><p>{{ case.location }} · Raised by {{ case.raised_by.username }}</p></div>
@@ -43,14 +43,14 @@
   </section>
 
   <section class="card staff-card">
-    <h2>Reported community posts</h2>
+    <h2>Reported community posts <a href="{% url 'staff_all_records' 'reported' %}">See all</a></h2>
     {% for issue in reported_issues %}
       <div class="staff-item"><div><strong><a href="{% url 'community_issues' %}#issue-{{ issue.pk }}">{{ issue.title }}</a></strong><p>{{ issue.area }} · Reported by {% for report in issue.reports.all %}{{ report.reported_by.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p></div><span class="status">{{ issue.report_total }} report{{ issue.report_total|pluralize }}</span></div>
     {% empty %}<p>No community posts are reported.</p>{% endfor %}
   </section>
 
   <section class="card staff-card">
-    <h2>Recent community posts</h2>
+    <h2>Recent community posts <a href="{% url 'staff_all_records' 'community' %}">See all</a></h2>
     {% for issue in recent_community_issues %}
       <div class="staff-item"><div><strong><a href="{% url 'staff_community_issue_detail' issue.pk %}">{{ issue.title }}</a></strong><p>{{ issue.reference }} · {{ issue.area }} · Reported by {% if issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% if not issue.show_author %} (anonymous publicly){% endif %}{% else %}Unknown resident{% endif %} · {{ issue.created_at|timesince }} ago</p></div><a href="{% url 'staff_community_issue_detail' issue.pk %}">Manage</a></div>
     {% empty %}<p>No community posts yet.</p>{% endfor %}

@@ -44,3 +44,18 @@
   {% endif %}
 </nav><div class="content">{% for message in messages %}<p class="message">{{ message }}</p>{% endfor %}<main>{% block content %}{% endblock %}</main></div></div>{% if user.is_authenticated %}<div id="global-message-drawer" class="global-chat {% if open_message_drawer %}open{% endif %}"><button class="global-chat-toggle" type="button" aria-expanded="{% if open_message_drawer %}true{% else %}false{% endif %}" onclick="toggleGlobalMessages()"><span>Messages{% if unread_message_count %}<span class="global-chat-count">{{ unread_message_count }}</span>{% endif %}</span><span id="global-chat-chevron">{% if open_message_drawer %}⌄{% else %}⌃{% endif %}</span></button><div class="global-chat-body">{% if global_active_message_partner %}<h3>{{ global_active_message_partner.username }}</h3><section class="global-messages">{% for message in global_active_messages %}<div class="global-bubble {% if message.sender_id == user.id %}mine{% endif %}">{{ message.body|linebreaksbr }}<small>{{ message.created_at|date:'d M, H:i' }}</small></div>{% empty %}<p style="font-size:.78rem">No messages yet.</p>{% endfor %}</section><form class="global-message-form" method="post" action="{% url 'direct_message_thread' global_active_message_partner.pk %}">{% csrf_token %}<textarea name="body" placeholder="Write a message…"></textarea><button>Send</button></form>{% else %}<h3>Messages</h3>{% for contact in message_contacts %}<a class="global-contact" href="{% url 'direct_message_thread' contact.pk %}"><span>{{ contact.username }}</span><span>Send message</span></a>{% empty %}<p style="font-size:.78rem">No message connections yet.</p>{% endfor %}{% endif %}</div></div><script>function toggleGlobalMessages(){const drawer=document.getElementById('global-message-drawer');const open=drawer.classList.toggle('open');drawer.querySelector('.global-chat-toggle').setAttribute('aria-expanded',open);document.getElementById('global-chat-chevron').textContent=open?'⌄':'⌃';}</script>{% endif %}</body>
 </html>
+<script>
+  const profileName = document.querySelector('.profile-name');
+  if (profileName) {
+    const username = profileName.textContent.trim().toLowerCase();
+    profileName.textContent = username.slice(0, 1).toUpperCase();
+    const profileDetails = document.querySelector('.profile-details');
+    const usernameLabel = document.createElement('span');
+    usernameLabel.className = 'profile-username-label';
+    usernameLabel.textContent = username;
+    profileDetails.insertAdjacentElement('afterend', usernameLabel);
+  }
+</script>
+<style>
+  .profile-username-label { position: absolute; top: 47px; right: 3.2rem; color: var(--teal-dark); font-size: .68rem; font-weight: 700; white-space: nowrap; }
+</style>
