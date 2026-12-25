@@ -1097,9 +1097,6 @@ def staff_community_issue_detail(request, pk):
             issue.status = new_status
             issue.save(update_fields=["status", "assigned_to", "picked_at", "closed_at", "updated_at"])
             update_message = form.cleaned_data["message"].strip()
-            if picked_now:
-                picked_message = f"This issue was picked up by {request.user.username} and moved to In progress."
-                update_message = f"{picked_message} {update_message}".strip()
             if not update_message:
                 update_message = f"Status updated to {issue.get_status_display()}."
             CommunityIssueUpdate.objects.create(issue=issue, author=request.user, message=update_message, status=new_status)
