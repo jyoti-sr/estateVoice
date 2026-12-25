@@ -34,6 +34,8 @@ def estatevoice_navigation(request):
     message_contacts = [item.recipient if item.sender_id == request.user.id else item.sender for item in connections]
     active_partner = None
     active_messages = []
+    if request.GET.get("close_messages") == "1":
+        request.session.pop("active_message_partner_id", None)
     requested_partner_id = request.GET.get("message_partner")
     if requested_partner_id and requested_partner_id.isdigit():
         candidate_id = int(requested_partner_id)
