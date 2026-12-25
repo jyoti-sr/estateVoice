@@ -465,6 +465,8 @@ def estate_home(request):
 
 @login_required
 def create_estate(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Only administrators can create estates.")
     form = EstateForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         estate = form.save()
