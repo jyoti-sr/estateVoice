@@ -238,6 +238,42 @@ class RegistrationAndAuthenticationRegressionTests(EstateVoiceTestCase):
     def test_https_security_settings_are_configured(self):
         self.assertEqual(settings.SECURE_PROXY_SSL_HEADER, ("HTTP_X_FORWARDED_PROTO", "https"))
         self.assertEqual(settings.SECURE_REFERRER_POLICY, "strict-origin-when-cross-origin")
+
+
+class MessagingAndSharingNegativeRegressionTests(EstateVoiceTestCase):
+    def activate(self, user):
+        self.client.force_login(user)
+        session = self.client.session
+        session["active_estate_id"] = self.estate.pk
+        session.save()
+
+    def test_share_from_another_estate_is_not_allowed(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.other_estate, raised_by=self.other, title="Private estate issue",
+            area="Block A", summary="Not visible here", published=True,
+        )
+        self.activate(self.resident)
+        response = self.client.post(reverse("share_community_issue", args=[issue.pk]), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(response.status_code, 404)
+        issue.refresh_from_db()
+        self.assertEqual(issue.share_count, 0)
+
+    def test_unconnected_user_cannot_open_or_send_private_message(self):
+        self.activate(self.resident)
+        response = self.client.get(reverse("direct_message_thread", args=[self.director.pk]))
+        self.assertEqual(response.status_code, 404)
+        response = self.client.post(reverse("direct_message_thread", args=[self.director.pk]), {"body": "Should not send"})
+        self.assertEqual(response.status_code, 404)
+
+    def test_share_ajax_returns_count_without_comment_markup(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate, raised_by=self.resident, title="Shared issue",
+            area="Block A", summary="A summary", published=True,
+        )
+        self.activate(self.resident)
+        response = self.client.post(reverse("share_community_issue", args=[issue.pk]), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(response.status_code, 200)
+        self.assertJSONEqual(response.content, {"share_count": 1})
         self.assertEqual(settings.SECURE_HSTS_SECONDS, 0)  # HTTP test client/local development
 
     def test_login_accepts_username_regardless_of_case(self):

@@ -48,7 +48,7 @@
 document.addEventListener('DOMContentLoaded', function () {
   const body = document.querySelector('.global-chat-body');
   const heading = body && body.querySelector('h3');
-  if (body && heading && !body.querySelector('.global-chat-back')) {
+  if (body && heading && heading.textContent.trim() !== 'Messages' && !body.querySelector('.global-chat-back')) {
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'global-chat-back';
