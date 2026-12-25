@@ -1,1 +1,21 @@
-{% extends 'base.html' %}{% block content %}<h1>All reported community posts</h1><p><a href="{% url 'staff_dashboard' %}">← Director dashboard</a></p><section class="card">{% for issue in records %}<p><a href="{% url 'staff_community_issue_detail' issue.pk %}">{{ issue.title }}</a> · {{ issue.report_total }} report{{ issue.report_total|pluralize }} · {{ issue.area }}</p>{% empty %}<p>No reported community posts.</p>{% endfor %}</section>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<style>
+  .all-list{max-width:760px}.all-row{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;padding:.75rem 0;border-top:1px solid var(--line)}.all-row:first-child{border-top:0}.all-row-main{flex:1;min-width:0}.all-row-main p{margin:.25rem 0 0;color:#58706f;font-size:.82rem}.all-row .status{flex:0 0 110px;text-align:center}@media(max-width:600px){.all-row{gap:.7rem}.all-row .status{flex-basis:90px}}
+</style>
+<section class="all-list">
+  <h1>All reported community posts</h1>
+  <p><a href="{% url 'staff_dashboard' %}">← Director dashboard</a></p>
+  <section class="card">
+    {% for issue in records %}
+      <div class="all-row">
+        <div class="all-row-main">
+          <a href="{% url 'community_issues' %}#issue-{{ issue.pk }}">{{ issue.reference }} — {{ issue.title }}</a>
+          <p>Reported by {% for report in issue.reports.all %}{{ report.reported_by.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+        </div>
+        <span class="status">{{ issue.report_total }} report{{ issue.report_total|pluralize }}</span>
+      </div>
+    {% empty %}<p>No reported community posts.</p>{% endfor %}
+  </section>
+</section>
+{% endblock %}
