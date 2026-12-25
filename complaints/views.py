@@ -1221,6 +1221,12 @@ def direct_message_thread(request, pk):
         message.recipient = partner
         message.estate = request.estate
         message.save()
+        Notification.objects.create(
+            recipient=partner,
+            title=f"New message from {request.user.username}",
+            message=f"{request.user.username} sent you a private message.",
+            link=reverse("direct_message_thread", kwargs={"pk": request.user.pk}),
+        )
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"ok": True, "body": message.body, "created_at": message.created_at.strftime("%d %b, %H:%M")})
         return redirect(request.META.get("HTTP_REFERER") or "direct_message_thread", pk=partner.pk)
