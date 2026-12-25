@@ -1,1 +1,34 @@
-{% extends 'base.html' %}{% block content %}<h1>All community posts</h1><p><a href="{% url 'staff_dashboard' %}">← Director dashboard</a></p><section class="card">{% for issue in records %}<p><a href="{% url 'staff_community_issue_detail' issue.pk %}">{{ issue.reference }} — {{ issue.title }}</a> · {{ issue.get_status_display }} · {{ issue.created_at|date:'d M Y, H:i' }}</p>{% empty %}<p>No community posts.</p>{% endfor %}</section>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<style>
+  .all-list { max-width: 760px; }
+  .all-row { display:flex; align-items:center; justify-content:space-between; gap:1.5rem; padding:.75rem 0; border-top:1px solid var(--line); }
+  .all-row:first-child { border-top:0; }
+  .all-row a { flex:1; min-width:0; }
+  .all-row .status { flex:0 0 110px; text-align:center; }
+  .date-filter { display:flex; align-items:end; gap:.75rem; margin:1rem 0; padding:1rem; }
+  .date-filter label { flex:1; margin:0; font-size:.82rem; }
+  .date-filter input { margin-top:.3rem; }
+  @media(max-width:600px){.all-row{gap:.7rem}.all-row .status{flex-basis:90px}}
+</style>
+<section class="all-list">
+  <h1>All community posts</h1>
+  <p><a href="{% url 'staff_dashboard' %}">← Director dashboard</a></p>
+  <form class="card date-filter" method="get">
+    <label>From <input type="date" name="start_date" value="{{ start_date }}"></label>
+    <label>To <input type="date" name="end_date" value="{{ end_date }}"></label>
+    <button>Filter</button>
+    {% if start_date or end_date %}<a href="{% url 'staff_all_records' 'community' %}">Clear</a>{% endif %}
+  </form>
+  <section class="card">
+    {% for issue in records %}
+      <div class="all-row">
+        <a href="{% url 'staff_community_issue_detail' issue.pk %}">{{ issue.reference }} — {{ issue.title }}</a>
+        <span class="status">{{ issue.get_status_display }}</span>
+      </div>
+    {% empty %}
+      <p>No community posts.</p>
+    {% endfor %}
+  </section>
+</section>
+{% endblock %}

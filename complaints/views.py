@@ -18,6 +18,7 @@ from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_GET, require_POST
 from .forms import CaseInsensitiveAuthenticationForm, CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, RegistrationEmailRequestForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm
 from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, RegistrationEmailVerification, ResidentConnection, ResidentProfile, SecurityRateLimit
@@ -986,10 +987,20 @@ def staff_all_records(request, section):
         records = CommunityIssue.objects.filter(
             estate=request.estate, published=True
         ).select_related("raised_by").order_by("-created_at")
+        start_date = parse_date(request.GET.get("start_date", ""))
+        end_date = parse_date(request.GET.get("end_date", ""))
+        if start_date:
+            records = records.filter(created_at__date__gte=start_date)
+        if end_date:
+            records = records.filter(created_at__date__lte=end_date)
         template = "complaints/staff_all_community.html"
     else:
         raise Http404("Staff section not found")
-    return render(request, template, {"records": records})
+    return render(request, template, {
+        "records": records,
+        "start_date": request.GET.get("start_date", ""),
+        "end_date": request.GET.get("end_date", ""),
+    })
 
 
 @staff_required

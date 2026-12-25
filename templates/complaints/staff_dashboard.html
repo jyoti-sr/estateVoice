@@ -1,59 +1,12 @@
 {% extends 'base.html' %}
-
 {% block content %}
 <style>
-  .staff-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1rem; }
-  .staff-card h2 { margin-top: 0; font-size: 1.1rem; }
-  .staff-item { display: flex; justify-content: space-between; gap: 1rem; padding: .8rem 0; border-top: 1px solid var(--line); }
-  .staff-item:first-of-type { border-top: 0; }
-  .staff-item p { margin: .2rem 0; color: #58706f; font-size: .88rem; }
-  .count { color: var(--teal-dark); font-size: 1.55rem; font-weight: 800; }
-  .notice { padding: .7rem; margin: .5rem 0; font-size: .88rem; background: #fff8df; border: 1px solid #efdaa0; border-radius: 9px; }
-  @media (max-width: 850px) { .staff-grid { grid-template-columns: 1fr; } }
+  .staff-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:1rem}.staff-card h2{margin-top:0;font-size:1.1rem}.staff-item{display:flex;justify-content:space-between;gap:1rem;padding:.8rem 0;border-top:1px solid var(--line)}.staff-item:first-of-type{border-top:0}.staff-item p{margin:.2rem 0;color:#58706f;font-size:.88rem}.count{color:var(--teal-dark);font-size:1.55rem;font-weight:800}@media(max-width:850px){.staff-grid{grid-template-columns:1fr}}
 </style>
-
-<h1>Director dashboard</h1>
-<p>Daily operational view of resident cases and community activity.</p>
-
+<h1>Director dashboard</h1><p>Daily operational view of resident cases and community activity.</p>
 <div class="staff-grid">
-  <section class="card staff-card">
-    <h2>Private case queue <span class="count">{{ case_queue|length }}</span> <a href="{% url 'staff_all_records' 'cases' %}">See all</a></h2>
-    {% for case in case_queue %}
-      <div class="staff-item">
-        <div><strong><a href="{% url 'staff_case_detail' case.pk %}">{{ case.reference }} — {{ case.category }}</a></strong><p>{{ case.location }} · Raised by {{ case.raised_by.username }}</p></div>
-        <span class="status">{{ case.get_status_display }}</span>
-      </div>
-    {% empty %}<p>No open cases in your queue.</p>{% endfor %}
-  </section>
-
-  <section class="card staff-card">
-    <h2>New notifications <span class="count">{{ unread_notifications|length }}</span></h2>
-    {% for notification in unread_notifications %}
-      <div class="notice">
-        <strong>{{ notification.title }}</strong><br>
-        {{ notification.message }}
-        {% if notification.title == 'Community issue reported' and notification.reported_issue_id %}
-          <br><a href="{% url 'community_issues' %}#issue-{{ notification.reported_issue_id }}">Open reported post</a>
-        {% elif notification.link %}
-          <br><a href="{{ notification.link }}">Open notification</a>
-        {% endif %}
-      </div>
-    {% empty %}<p>No unread notifications.</p>{% endfor %}
-    <p><a href="{% url 'staff_notifications' %}">View all notifications</a></p>
-  </section>
-
-  <section class="card staff-card">
-    <h2>Reported community posts <a href="{% url 'staff_all_records' 'reported' %}">See all</a></h2>
-    {% for issue in reported_issues %}
-      <div class="staff-item"><div><strong><a href="{% url 'community_issues' %}#issue-{{ issue.pk }}">{{ issue.title }}</a></strong><p>{{ issue.area }} · Reported by {% for report in issue.reports.all %}{{ report.reported_by.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p></div><span class="status">{{ issue.report_total }} report{{ issue.report_total|pluralize }}</span></div>
-    {% empty %}<p>No community posts are reported.</p>{% endfor %}
-  </section>
-
-  <section class="card staff-card">
-    <h2>Recent community posts <a href="{% url 'staff_all_records' 'community' %}">See all</a></h2>
-    {% for issue in recent_community_issues %}
-      <div class="staff-item"><div><strong><a href="{% url 'staff_community_issue_detail' issue.pk %}">{{ issue.title }}</a></strong><p>{{ issue.reference }} · {{ issue.area }} · Reported by {% if issue.raised_by %}{{ issue.raised_by.get_full_name|default:issue.raised_by.username }}{% if not issue.show_author %} (anonymous publicly){% endif %}{% else %}Unknown resident{% endif %} · {{ issue.created_at|timesince }} ago</p></div><a href="{% url 'staff_community_issue_detail' issue.pk %}">Manage</a></div>
-    {% empty %}<p>No community posts yet.</p>{% endfor %}
-  </section>
+  <section class="card staff-card"><h2>Private case queue <span class="count">{{ case_queue|length }}</span> <a href="{% url 'staff_all_records' 'cases' %}">See all</a></h2>{% for case in case_queue %}<div class="staff-item"><div><strong><a href="{% url 'staff_case_detail' case.pk %}">{{ case.reference }} — {{ case.category }}</a></strong><p>{{ case.location }} · Raised by {{ case.raised_by.username }}</p></div><span class="status">{{ case.get_status_display }}</span></div>{% empty %}<p>No open cases in your queue.</p>{% endfor %}</section>
+  <section class="card staff-card"><h2>Recent community posts <a href="{% url 'staff_all_records' 'community' %}">See all</a></h2>{% for issue in recent_community_issues %}<div class="staff-item"><div><strong><a href="{% url 'staff_community_issue_detail' issue.pk %}">{{ issue.title }}</a></strong><p>{{ issue.reference }} · {{ issue.area }} · Reported by {% if issue.raised_by %}{{ issue.raised_by.username }}{% if not issue.show_author %} (anonymous publicly){% endif %}{% else %}Unknown resident{% endif %} · {{ issue.created_at|timesince }} ago</p></div><a href="{% url 'staff_community_issue_detail' issue.pk %}">Manage</a></div>{% empty %}<p>No community posts yet.</p>{% endfor %}</section>
+  <section class="card staff-card"><h2>Reported community posts <a href="{% url 'staff_all_records' 'reported' %}">See all</a></h2>{% for issue in reported_issues %}<div class="staff-item"><div><strong><a href="{% url 'community_issues' %}#issue-{{ issue.pk }}">{{ issue.title }}</a></strong><p>{{ issue.area }} · Reported by {% for report in issue.reports.all %}{{ report.reported_by.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p></div><span class="status">{{ issue.report_total }} report{{ issue.report_total|pluralize }}</span></div>{% empty %}<p>No community posts are reported.</p>{% endfor %}</section>
 </div>
 {% endblock %}
