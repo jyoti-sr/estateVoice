@@ -329,6 +329,21 @@ class MessagingAndSharingNegativeRegressionTests(EstateVoiceTestCase):
         self.assertEqual(list(reported_issue.reports.values_list("reported_by__username", flat=True)), [self.other.username])
         self.assertNotEqual(self.other.username, issue.raised_by.username)
 
+    def test_community_feed_prioritizes_latest_comment_activity(self):
+        older_issue = CommunityIssue.objects.create(
+            estate=self.estate, raised_by=self.resident, title="Older issue",
+            area="Block A", summary="Older", published=True,
+        )
+        newer_issue = CommunityIssue.objects.create(
+            estate=self.estate, raised_by=self.resident, title="Newer issue",
+            area="Block B", summary="Newer", published=True,
+        )
+        CommunityComment.objects.create(issue=older_issue, author=self.resident, message="Recent update", is_approved=True)
+        self.activate(self.resident)
+        response = self.client.get(reverse("community_issues"))
+        self.assertEqual(response.context["page_obj"][0].pk, older_issue.pk)
+        self.assertNotEqual(response.context["page_obj"][0].pk, newer_issue.pk)
+
     def test_message_drawer_does_not_auto_open_on_other_pages(self):
         self.accepted_connection()
         self.activate(self.resident)

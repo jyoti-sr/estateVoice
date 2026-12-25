@@ -12,7 +12,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Prefetch, Q
+from django.db.models import Count, F, Max, Prefetch, Q, Value
+from django.db.models.functions import Coalesce, Greatest
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -589,7 +590,16 @@ def community_issues(request):
     issues = issues.select_related("raised_by").annotate(
         likes_total=Count("reactions", filter=Q(reactions__kind=CommunityReaction.Kind.LIKE), distinct=True),
         comments_total=Count("comments", filter=Q(comments__is_approved=True), distinct=True),
-    ).prefetch_related("updates", "reports__reported_by").order_by("-created_at")
+        latest_comment_at=Max("comments__created_at", filter=Q(comments__is_approved=True)),
+        latest_update_at=Max("updates__created_at"),
+    ).annotate(
+        latest_activity=Greatest(
+            "updated_at",
+            Coalesce("latest_comment_at", "created_at"),
+            Coalesce("latest_update_at", "created_at"),
+            output_field=CommunityIssue._meta.get_field("updated_at"),
+        ),
+    ).prefetch_related("updates", "reports__reported_by").order_by("-latest_activity", "-pk")
     total_issues = issues.count()
     page_obj = Paginator(issues, 20).get_page(request.GET.get("page"))
     my_reactions = {}

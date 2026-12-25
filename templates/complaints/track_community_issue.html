@@ -13,7 +13,7 @@
   </article>
   <section class="card timeline"><h2>Issue timeline</h2>
     {% for update in issue.updates.all %}
-      <div class="timeline-item"><strong>{% if update.activity_type == 'details' %}Issue details updated{% else %}{{ update.get_status_display }}{% endif %}</strong><p>{{ update.message }}</p><p><small>{{ update.created_at|date:'d M Y, H:i' }} · {% if update.author_id == issue.raised_by_id and not issue.show_author %}Updated by: Estate resident{% elif update.author_id == issue.raised_by_id %}Updated by: {{ update.author.username }}{% else %}Director commented{% endif %}</small></p></div>
+      <div class="timeline-item"><strong>{% if update.activity_type == 'details' %}Issue details updated{% else %}{{ update.get_status_display }}{% endif %}</strong><p>{% if update.author_id != issue.raised_by_id %}<strong>Director comment:</strong> {% endif %}{{ update.message }}</p><p><small>{{ update.created_at|date:'d M Y, H:i' }} · {% if update.author_id == issue.raised_by_id and not issue.show_author %}Updated by: Estate resident{% elif update.author_id == issue.raised_by_id %}Updated by: {{ update.author.username }}{% else %}Director commented{% endif %}</small></p></div>
     {% empty %}
       <div class="timeline-item"><strong>Waiting for Director</strong><p>No updates yet.</p></div>
     {% endfor %}
