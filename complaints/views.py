@@ -1219,5 +1219,10 @@ def direct_message_thread(request, pk):
         message.recipient = partner
         message.estate = request.estate
         message.save()
-        return redirect("direct_message_thread", pk=partner.pk)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": True, "body": message.body, "created_at": message.created_at.strftime("%d %b, %H:%M")})
+        return redirect(request.META.get("HTTP_REFERER") or "direct_message_thread", pk=partner.pk)
+    referer = request.META.get("HTTP_REFERER")
+    if referer and "/messages/" not in referer:
+        return redirect(referer)
     return render(request, "complaints/direct_message_thread.html", {"open_message_drawer": True})
