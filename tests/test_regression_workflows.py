@@ -344,6 +344,27 @@ class MessagingAndSharingNegativeRegressionTests(EstateVoiceTestCase):
         self.assertEqual(response.context["page_obj"][0].pk, older_issue.pk)
         self.assertNotEqual(response.context["page_obj"][0].pk, newer_issue.pk)
 
+    def test_owner_cannot_edit_or_delete_private_case_after_status_change(self):
+        case = Complaint.objects.create(
+            estate=self.estate, raised_by=self.resident, category="Noise",
+            location="Block A", description="Private case", status="in_progress",
+        )
+        self.activate(self.resident)
+        self.assertEqual(self.client.get(reverse("edit_complaint", args=[case.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("delete_complaint", args=[case.pk])).status_code, 403)
+        self.assertTrue(Complaint.objects.filter(pk=case.pk).exists())
+
+    def test_owner_cannot_edit_or_delete_picked_community_issue(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate, raised_by=self.resident, title="Picked issue",
+            area="Block A", summary="Community case", published=True,
+            status="in_progress", picked_at=timezone.now(),
+        )
+        self.activate(self.resident)
+        self.assertEqual(self.client.get(reverse("edit_community_issue", args=[issue.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("delete_community_issue", args=[issue.pk])).status_code, 403)
+        self.assertTrue(CommunityIssue.objects.filter(pk=issue.pk).exists())
+
     def test_message_drawer_does_not_auto_open_on_other_pages(self):
         self.accepted_connection()
         self.activate(self.resident)

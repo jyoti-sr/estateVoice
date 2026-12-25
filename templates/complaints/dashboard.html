@@ -38,11 +38,11 @@
         <div class="case-actions">
           <span class="status">{{ complaint.get_status_display }}</span>
           <a href="{% url 'complaint_detail' complaint.pk %}">View</a>
-          <a href="{% url 'edit_complaint' complaint.pk %}">Edit</a>
+          {% if complaint.status == 'submitted' %}<a href="{% url 'edit_complaint' complaint.pk %}">Edit</a>
           <form method="post" action="{% url 'delete_complaint' complaint.pk %}" onsubmit="return confirm('Delete this private case?');">
             {% csrf_token %}
             <button>Delete</button>
-          </form>
+          </form>{% endif %}
         </div>
       </article>
     {% empty %}
@@ -61,11 +61,11 @@
         </div>
         <div class="case-actions">
           <span class="status">{{ issue.get_status_display }}</span>
-          <a href="{% url 'edit_community_issue' issue.pk %}">Edit</a>
+          {% if issue.status == 'submitted' and not issue.picked_at %}<a href="{% url 'edit_community_issue' issue.pk %}">Edit</a>
           <form method="post" action="{% url 'delete_community_issue' issue.pk %}" onsubmit="return confirm('Delete this community issue?');">
             {% csrf_token %}
             <button>Delete</button>
-          </form>
+          </form>{% endif %}
         </div>
       </article>
     {% empty %}

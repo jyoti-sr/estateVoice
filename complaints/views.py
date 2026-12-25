@@ -22,7 +22,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_GET, require_POST
 from .forms import CaseInsensitiveAuthenticationForm, CommentForm, ComplaintForm, CommunityIssueForm, DirectMessageForm, EstateForm, PasswordResetConfirmForm, PasswordResetOTPForm, PasswordResetRequestForm, RegistrationEmailRequestForm, ResidentRegistrationForm, StaffCaseUpdateForm, StaffCommunityIssueUpdateForm
-from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, RegistrationEmailVerification, ResidentConnection, ResidentProfile, SecurityRateLimit
+from .models import Complaint, ComplaintUpdate, CommunityComment, CommunityIssue, CommunityIssueUpdate, CommunityReaction, CommunityReport, DirectMessage, Estate, EstateMembership, Notification, PasswordResetOTP, RegistrationEmailVerification, ResidentConnection, ResidentProfile, SecurityRateLimit, Status
 from .estate_addresses import LANE_NUMBERS
 
 
@@ -670,6 +670,8 @@ def edit_complaint(request, pk):
         estate=request.estate,
         raised_by=request.user,
     )
+    if complaint.status != Status.SUBMITTED:
+        return HttpResponseForbidden("This case can no longer be edited.")
     form = ComplaintForm(request.POST or None, instance=complaint)
     if request.method == "POST" and form.is_valid():
         form.save()
@@ -687,6 +689,8 @@ def delete_complaint(request, pk):
         estate=request.estate,
         raised_by=request.user,
     )
+    if complaint.status != Status.SUBMITTED:
+        return HttpResponseForbidden("This case can no longer be deleted.")
     complaint.delete()
     messages.success(request, "Your private case was deleted.")
     return redirect("dashboard")
@@ -718,6 +722,8 @@ def edit_community_issue(request, pk):
         estate=request.estate,
         raised_by=request.user,
     )
+    if issue.status != Status.SUBMITTED or issue.picked_at is not None:
+        return HttpResponseForbidden("This issue can no longer be edited.")
     original_values = {
         "title": issue.title,
         "area": issue.area,
@@ -765,6 +771,8 @@ def delete_community_issue(request, pk):
         estate=request.estate,
         raised_by=request.user,
     )
+    if issue.status != Status.SUBMITTED or issue.picked_at is not None:
+        return HttpResponseForbidden("This issue can no longer be deleted.")
     issue.delete()
     messages.success(request, "Your community issue was deleted.")
     return redirect("community_issues")
