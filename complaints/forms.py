@@ -119,13 +119,18 @@ class StaffCaseUpdateForm(forms.Form):
         (Status.CLOSED, "Closed"),
     ])
     assigned_to = forms.ModelChoiceField(queryset=get_user_model().objects.none(), required=False, empty_label="Unassigned")
+    assigned_to_service = forms.ChoiceField(choices=[("", "No service"), ("APCOA Ireland", "APCOA Ireland"), ("Landscaper", "Landscaper")], required=False)
     message = forms.CharField(required=True, widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Write a required update visible to the resident."}))
 
     def __init__(self, *args, **kwargs):
+        estate = kwargs.pop("estate", None)
         super().__init__(*args, **kwargs)
-        self.fields["assigned_to"].queryset = get_user_model().objects.filter(
-            Q(groups__name="Director") | Q(groups__name="DGM") | Q(is_staff=True)
-        ).distinct().order_by("username")
+        if estate:
+            self.fields["assigned_to"].queryset = get_user_model().objects.filter(
+                estate_memberships__estate=estate,
+                estate_memberships__status="approved",
+                estate_memberships__role="director",
+            ).distinct().order_by("username")
 
 
 class StaffCommunityIssueUpdateForm(forms.Form):
@@ -135,7 +140,18 @@ class StaffCommunityIssueUpdateForm(forms.Form):
         (Status.RESOLVED, "Resolved"),
         (Status.CLOSED, "Closed"),
     ])
+    assigned_to = forms.ModelChoiceField(queryset=get_user_model().objects.none(), required=False, empty_label="Unassigned")
+    assigned_to_service = forms.ChoiceField(choices=[("", "No service"), ("APCOA Ireland", "APCOA Ireland"), ("Landscaper", "Landscaper")], required=False)
     message = forms.CharField(required=True, widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Write a required update visible to every resident."}))
+
+    def __init__(self, *args, **kwargs):
+        estate = kwargs.pop("estate", None)
+        super().__init__(*args, **kwargs)
+        if estate:
+            self.fields["assigned_to"].queryset = get_user_model().objects.filter(
+                estate_memberships__estate=estate, estate_memberships__status="approved",
+                estate_memberships__role="director",
+            ).distinct().order_by("username")
 
 
 class DirectMessageForm(forms.ModelForm):

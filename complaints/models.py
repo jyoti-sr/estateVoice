@@ -112,6 +112,7 @@ class Complaint(models.Model):
     description = models.TextField()
     status = models.CharField(max_length=30, choices=Status.choices, default=Status.SUBMITTED)
     assigned_to = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="assigned_complaints")
+    assigned_to_service = models.CharField(max_length=40, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -153,6 +154,7 @@ class CommunityIssue(models.Model):
     published = models.BooleanField(default=False)
     share_count = models.PositiveIntegerField(default=0)
     assigned_to = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="assigned_community_issues")
+    assigned_to_service = models.CharField(max_length=40, blank=True, default="")
     picked_at = models.DateTimeField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

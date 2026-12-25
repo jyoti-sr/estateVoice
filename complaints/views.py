@@ -1037,15 +1037,20 @@ def staff_case_detail(request, pk):
     if is_dgm_only and complaint.status != "escalated" and complaint.assigned_to_id != request.user.id:
         raise Http404("Case not found")
     if request.method == "POST":
-        form = StaffCaseUpdateForm(request.POST)
+        form = StaffCaseUpdateForm(request.POST, estate=request.estate)
         if form.is_valid():
             previous_status = complaint.status
             previous_assignee_id = complaint.assigned_to_id
             new_status = form.cleaned_data["status"]
+            selected_assignee = form.cleaned_data["assigned_to"]
+            service_assignee = form.cleaned_data["assigned_to_service"]
             new_assignee = form.cleaned_data["assigned_to"]
             complaint.status = new_status
             complaint.assigned_to = new_assignee
-            complaint.save(update_fields=["status", "assigned_to", "updated_at"])
+            complaint.assigned_to_service = service_assignee
+            if service_assignee:
+                complaint.assigned_to = None
+            complaint.save(update_fields=["status", "assigned_to", "assigned_to_service", "updated_at"])
             message = form.cleaned_data["message"].strip()
             if message:
                 ComplaintUpdate.objects.create(
@@ -1073,7 +1078,7 @@ def staff_case_detail(request, pk):
             messages.success(request, "Case assignment and status were updated.")
             return redirect("staff_case_detail", pk=complaint.pk)
     else:
-        form = StaffCaseUpdateForm(initial={"status": complaint.status, "assigned_to": complaint.assigned_to})
+        form = StaffCaseUpdateForm(initial={"status": complaint.status, "assigned_to": complaint.assigned_to, "assigned_to_service": complaint.assigned_to_service}, estate=request.estate)
     return render(request, "complaints/staff_case_detail.html", {"complaint": complaint, "form": form})
 
 
@@ -1091,19 +1096,26 @@ def staff_community_issue_detail(request, pk):
         estate=request.estate,
     )
     if request.method == "POST":
-        form = StaffCommunityIssueUpdateForm(request.POST)
+        form = StaffCommunityIssueUpdateForm(request.POST, estate=request.estate)
         if form.is_valid():
             new_status = form.cleaned_data["status"]
+            selected_assignee = form.cleaned_data["assigned_to"]
+            service_assignee = form.cleaned_data["assigned_to_service"]
             picked_now = issue.picked_at is None and new_status in {"in_progress", "awaiting_resident", "escalated", "resolved", "closed"}
             if picked_now:
                 issue.picked_at = timezone.now()
-                issue.assigned_to = request.user
+                issue.assigned_to = selected_assignee or request.user
+            elif selected_assignee:
+                issue.assigned_to = selected_assignee
+            issue.assigned_to_service = service_assignee
+            if service_assignee:
+                issue.assigned_to = None
             if new_status in {"resolved", "closed"} and issue.closed_at is None:
                 issue.closed_at = timezone.now()
             elif new_status not in {"resolved", "closed"}:
                 issue.closed_at = None
             issue.status = new_status
-            issue.save(update_fields=["status", "assigned_to", "picked_at", "closed_at", "updated_at"])
+            issue.save(update_fields=["status", "assigned_to", "assigned_to_service", "picked_at", "closed_at", "updated_at"])
             update_message = form.cleaned_data["message"].strip()
             if not update_message:
                 update_message = f"Status updated to {issue.get_status_display()}."
@@ -1119,7 +1131,7 @@ def staff_community_issue_detail(request, pk):
             messages.success(request, "Community issue status was updated.")
             return redirect("staff_community_issue_detail", pk=issue.pk)
     else:
-        form = StaffCommunityIssueUpdateForm(initial={"status": issue.status})
+        form = StaffCommunityIssueUpdateForm(initial={"status": issue.status, "assigned_to": issue.assigned_to_id, "assigned_to_service": issue.assigned_to_service}, estate=request.estate)
     return render(request, "complaints/staff_community_issue_detail.html", {"issue": issue, "form": form})
 
 
