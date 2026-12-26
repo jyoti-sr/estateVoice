@@ -37,7 +37,7 @@
         </div>
         <div class="case-actions">
           <span class="status">{{ complaint.get_status_display }}</span>
-          {% if complaint.status == 'closed' %}<form method="post" action="{% url 'reopen_complaint' complaint.pk %}">{% csrf_token %}<button>Reopen</button></form>{% endif %}
+          {% if complaint.status == 'resolved' or complaint.status == 'closed' %}<form method="post" action="{% url 'reopen_complaint' complaint.pk %}">{% csrf_token %}<button>Reopen</button></form>{% endif %}
           {% if complaint.status == 'submitted' %}<a href="{% url 'edit_complaint' complaint.pk %}">Edit</a>
           <form method="post" action="{% url 'delete_complaint' complaint.pk %}" onsubmit="return confirm('Delete this private case?');">
             {% csrf_token %}
@@ -61,7 +61,7 @@
         </div>
         <div class="case-actions">
           <span class="status">{{ issue.get_status_display }}</span>
-          {% if issue.status == 'closed' %}<form method="post" action="{% url 'reopen_community_issue' issue.pk %}">{% csrf_token %}<button>Reopen</button></form>{% endif %}
+          {% if issue.status == 'resolved' or issue.status == 'closed' %}<form method="post" action="{% url 'reopen_community_issue' issue.pk %}">{% csrf_token %}<button>Reopen</button></form>{% endif %}
           {% if issue.status == 'submitted' and not issue.picked_at %}<a href="{% url 'edit_community_issue' issue.pk %}">Edit</a>
           <form method="post" action="{% url 'delete_community_issue' issue.pk %}" onsubmit="return confirm('Delete this community issue?');">
             {% csrf_token %}

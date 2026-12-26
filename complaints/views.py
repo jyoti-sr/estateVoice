@@ -702,7 +702,7 @@ def delete_complaint(request, pk):
 @resident_or_director_required
 @require_POST
 def reopen_complaint(request, pk):
-    complaint = get_object_or_404(Complaint, pk=pk, estate=request.estate, raised_by=request.user, status="closed")
+    complaint = get_object_or_404(Complaint, pk=pk, estate=request.estate, raised_by=request.user, status__in=[Status.RESOLVED, Status.CLOSED])
     complaint.status = Status.SUBMITTED
     complaint.save(update_fields=["status", "updated_at"])
     notify_estate_directors(request.estate, request.user, "Issue reopened", f"{complaint.reference} was reopened by {request.user.username}.", reverse("staff_case_detail", kwargs={"pk": complaint.pk}))
@@ -795,7 +795,7 @@ def delete_community_issue(request, pk):
 @estate_required
 @require_POST
 def reopen_community_issue(request, pk):
-    issue = get_object_or_404(CommunityIssue, pk=pk, estate=request.estate, raised_by=request.user, status="closed")
+    issue = get_object_or_404(CommunityIssue, pk=pk, estate=request.estate, raised_by=request.user, status__in=[Status.RESOLVED, Status.CLOSED])
     issue.status = Status.SUBMITTED
     issue.closed_at = None
     issue.picked_at = None
