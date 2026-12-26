@@ -705,6 +705,7 @@ def reopen_complaint(request, pk):
     complaint = get_object_or_404(Complaint, pk=pk, estate=request.estate, raised_by=request.user, status="closed")
     complaint.status = Status.SUBMITTED
     complaint.save(update_fields=["status", "updated_at"])
+    notify_estate_directors(request.estate, request.user, "Issue reopened", f"{complaint.reference} was reopened by {request.user.username}.", reverse("staff_case_detail", kwargs={"pk": complaint.pk}))
     messages.success(request, "Your private case was reopened.")
     return redirect("dashboard")
 
@@ -800,6 +801,7 @@ def reopen_community_issue(request, pk):
     issue.picked_at = None
     issue.assigned_to = None
     issue.save(update_fields=["status", "closed_at", "picked_at", "assigned_to", "updated_at"])
+    notify_estate_directors(request.estate, request.user, "Issue reopened", f"{issue.title} was reopened by {request.user.username}.", f"{reverse('community_issues')}#issue-{issue.pk}")
     messages.success(request, "Your community issue was reopened.")
     return redirect("dashboard")
 
@@ -1071,8 +1073,8 @@ def staff_all_records(request, section):
 @staff_required
 def staff_case_detail(request, pk):
     complaint = get_object_or_404(Complaint.objects.select_related("raised_by", "assigned_to").prefetch_related("updates__author"), pk=pk, estate=request.estate)
-    if complaint.status == Status.CLOSED and request.method == "POST":
-        return HttpResponseForbidden("Closed cases cannot be edited.")
+    if complaint.status in {Status.RESOLVED, Status.CLOSED} and request.method == "POST":
+        return HttpResponseForbidden("Resolved or closed cases cannot be edited.")
     is_dgm_only = request.user.groups.filter(name="DGM").exists() and not request.user.groups.filter(name="Director").exists() and not request.user.is_staff
     if is_dgm_only and complaint.status != "escalated" and complaint.assigned_to_id != request.user.id:
         raise Http404("Case not found")
@@ -1112,7 +1114,7 @@ def staff_case_detail(request, pk):
             return redirect("staff_case_detail", pk=complaint.pk)
     else:
         form = StaffCaseUpdateForm(initial={"status": complaint.status, "assigned_to": complaint.assigned_to}, estate=request.estate)
-    return render(request, "complaints/staff_case_detail.html", {"complaint": complaint, "form": form, "is_closed": complaint.status == Status.CLOSED})
+    return render(request, "complaints/staff_case_detail.html", {"complaint": complaint, "form": form, "is_closed": complaint.status in {Status.RESOLVED, Status.CLOSED}})
 
 
 @estate_required
