@@ -1130,6 +1130,8 @@ def staff_community_issue_detail(request, pk):
         pk=pk,
         estate=request.estate,
     )
+    if issue.status in {Status.RESOLVED, Status.CLOSED} and request.method == "POST":
+        return HttpResponseForbidden("Resolved or closed community issues cannot be edited.")
     if request.method == "POST":
         form = StaffCommunityIssueUpdateForm(request.POST, estate=request.estate)
         if form.is_valid():
@@ -1165,7 +1167,7 @@ def staff_community_issue_detail(request, pk):
             return redirect("staff_community_issue_detail", pk=issue.pk)
     else:
         form = StaffCommunityIssueUpdateForm(initial={"status": issue.status, "assigned_to": issue.assigned_to_id}, estate=request.estate)
-    return render(request, "complaints/staff_community_issue_detail.html", {"issue": issue, "form": form})
+    return render(request, "complaints/staff_community_issue_detail.html", {"issue": issue, "form": form, "is_locked": issue.status in {Status.RESOLVED, Status.CLOSED}})
 
 
 @estate_required

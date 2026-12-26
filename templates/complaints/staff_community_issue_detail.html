@@ -26,7 +26,7 @@
   <aside class="card">
     <h2>Pick up / update issue</h2>
     <p>Setting the first active status automatically assigns this issue to you and records when work started.</p>
-    <form method="post">{% csrf_token %}{{ form.as_p }}<button>Save public update</button></form>
+    {% if is_locked %}<p>This issue is resolved or closed and can no longer be edited.</p>{% else %}<form method="post">{% csrf_token %}{{ form.as_p }}<button>Save public update</button></form>{% endif %}
     <p><a href="{% url 'track_community_issue' issue.pk %}">Preview resident tracking page</a></p>
   </aside>
 </div>
