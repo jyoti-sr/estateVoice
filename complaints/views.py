@@ -651,7 +651,7 @@ def raise_complaint(request):
             request.estate,
             request.user,
             "New private case",
-            f"{complaint.reference}: a new {complaint.category} case needs review.",
+            f"{complaint.category} was posted in {complaint.location}.",
             reverse("staff_case_detail", kwargs={"pk": complaint.pk}),
         )
         logger.info(
@@ -696,6 +696,17 @@ def delete_complaint(request, pk):
         return HttpResponseForbidden("This case can no longer be deleted.")
     complaint.delete()
     messages.success(request, "Your private case was deleted.")
+    return redirect("dashboard")
+
+
+@resident_or_director_required
+@require_POST
+def reopen_complaint(request, pk):
+    complaint = get_object_or_404(Complaint, pk=pk, estate=request.estate, raised_by=request.user, status="closed")
+    complaint.status = Status.SUBMITTED
+    complaint.closed_at = None
+    complaint.save(update_fields=["status", "closed_at", "updated_at"])
+    messages.success(request, "Your private case was reopened.")
     return redirect("dashboard")
 
 
@@ -779,6 +790,20 @@ def delete_community_issue(request, pk):
     issue.delete()
     messages.success(request, "Your community issue was deleted.")
     return redirect("community_issues")
+
+
+@estate_required
+@require_POST
+def reopen_community_issue(request, pk):
+    issue = get_object_or_404(CommunityIssue, pk=pk, estate=request.estate, raised_by=request.user, status="closed")
+    issue.status = Status.SUBMITTED
+    issue.closed_at = None
+    issue.picked_at = None
+    issue.assigned_to = None
+    issue.assigned_to_service = ""
+    issue.save(update_fields=["status", "closed_at", "picked_at", "assigned_to", "assigned_to_service", "updated_at"])
+    messages.success(request, "Your community issue was reopened.")
+    return redirect("dashboard")
 
 
 @login_required
@@ -1020,6 +1045,9 @@ def staff_all_records(request, section):
         records = CommunityIssue.objects.filter(
             estate=request.estate, published=True
         ).select_related("raised_by").order_by("-created_at")
+        selected_status = request.GET.get("status", "all")
+        if selected_status in {"submitted", "in_progress", "resolved", "closed"}:
+            records = records.filter(status=selected_status)
         start_date = parse_date(request.GET.get("start_date", ""))
         end_date = parse_date(request.GET.get("end_date", ""))
         if start_date:
@@ -1092,8 +1120,8 @@ def staff_case_detail(request, pk):
                 Notification.objects.create(
                     recipient=complaint.raised_by,
                     estate=complaint.estate,
-                    title="Your private case was updated",
-                    message=f"{complaint.reference}: {'; '.join(activity)}.",
+                    title="Director updated your issue",
+                    message=f"{complaint.reference}: {complaint.get_status_display()}.",
                     link=reverse("complaint_detail", kwargs={"pk": complaint.pk}),
                 )
                 logger.info("event=private_case_notification_sent complaint_id=%s recipient_id=%s", complaint.pk, complaint.raised_by_id)

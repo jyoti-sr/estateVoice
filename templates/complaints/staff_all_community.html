@@ -15,10 +15,11 @@
   <h1>All community posts</h1>
   <p><a href="{% url 'staff_dashboard' %}">← Director dashboard</a></p>
   <form class="card date-filter" method="get">
+    <label>Status <select name="status"><option value="all"{% if selected_status == 'all' %} selected{% endif %}>All</option><option value="submitted"{% if selected_status == 'submitted' %} selected{% endif %}>Open</option><option value="in_progress"{% if selected_status == 'in_progress' %} selected{% endif %}>In progress</option><option value="resolved"{% if selected_status == 'resolved' %} selected{% endif %}>Resolved</option><option value="closed"{% if selected_status == 'closed' %} selected{% endif %}>Closed</option></select></label>
     <label>From <input type="date" name="start_date" value="{{ start_date }}"></label>
     <label>To <input type="date" name="end_date" value="{{ end_date }}"></label>
     <button>Filter</button>
-    {% if start_date or end_date %}<a href="{% url 'staff_all_records' 'community' %}">Clear</a>{% endif %}
+    {% if start_date or end_date or selected_status != 'all' %}<a href="{% url 'staff_all_records' 'community' %}">Clear</a>{% endif %}
   </form>
   <section class="card">
     {% for issue in records %}
