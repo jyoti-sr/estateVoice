@@ -491,16 +491,10 @@ def request_estate_join(request, pk):
     estate = get_object_or_404(Estate, pk=pk)
     membership, created = EstateMembership.objects.get_or_create(estate=estate, user=request.user)
     is_director_user = request.user.groups.filter(name__iexact="Director").exists()
-    if is_director_user:
-        membership.role = EstateMembership.Role.DIRECTOR
-        membership.status = EstateMembership.Status.APPROVED
-        membership.save(update_fields=["role", "status", "updated_at"])
-        request.session["active_estate_id"] = estate.pk
-        logger.info("event=director_join_approved user_id=%s estate_id=%s", request.user.pk, estate.pk)
-        messages.success(request, f"Director access to {estate.name} is active.")
-        return redirect("community_issues")
     requested_role = getattr(request.user, "resident_profile", None)
     requested_role = requested_role.requested_role if requested_role else EstateMembership.Role.RESIDENT
+    if is_director_user:
+        requested_role = EstateMembership.Role.DIRECTOR
     if created:
         membership.role = requested_role
         membership.save(update_fields=["role", "updated_at"])
@@ -528,7 +522,10 @@ def select_estate(request, pk):
 
 @staff_required
 def estate_join_requests(request):
-    requests = EstateMembership.objects.filter(estate=request.estate, status=EstateMembership.Status.PENDING).exclude(role=EstateMembership.Role.DIRECTOR).select_related("user", "user__resident_profile")
+    requests = EstateMembership.objects.filter(
+        estate=request.estate,
+        status=EstateMembership.Status.PENDING,
+    ).select_related("user", "user__resident_profile")
     return render(request, "complaints/estate_join_requests.html", {"requests": requests})
 
 
@@ -536,13 +533,36 @@ def estate_join_requests(request):
 @require_POST
 def respond_estate_join_request(request, pk, response):
     membership = get_object_or_404(EstateMembership, pk=pk, estate=request.estate, status=EstateMembership.Status.PENDING)
-    if membership.role == EstateMembership.Role.DIRECTOR:
-        return HttpResponseForbidden("Director access requests must be approved by an administrator.")
     if response not in {"approve", "reject"}:
         raise Http404("Response not found")
     membership.status = EstateMembership.Status.APPROVED if response == "approve" else EstateMembership.Status.REJECTED
     membership.save(update_fields=["status", "updated_at"])
-    Notification.objects.create(recipient=membership.user, estate=request.estate, title="Estate join request updated", message=f"Your request to join {request.estate.name} was {membership.status}.", link=reverse("community_issues"))
+    outcome = "approved" if response == "approve" else "rejected"
+    Notification.objects.create(
+        recipient=membership.user,
+        estate=request.estate,
+        title="Estate join request updated",
+        message=f"Your request to join {request.estate.name} was {outcome} by {request.user.get_full_name() or request.user.username}.",
+        link=reverse("community_issues"),
+    )
+    if response == "approve":
+        director_name = request.user.get_full_name() or request.user.username
+        approval_message = f"{membership.user.username}'s request to join {request.estate.name} was approved by {director_name}."
+        directors = EstateMembership.objects.filter(
+            estate=request.estate,
+            status=EstateMembership.Status.APPROVED,
+            role=EstateMembership.Role.DIRECTOR,
+        ).select_related("user")
+        Notification.objects.bulk_create([
+            Notification(
+                recipient=director.user,
+                estate=request.estate,
+                title="Estate join request approved",
+                message=approval_message,
+                link=reverse("estate_join_requests"),
+            )
+            for director in directors
+        ])
     return redirect("estate_join_requests")
 
 

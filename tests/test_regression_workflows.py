@@ -679,7 +679,7 @@ class EstateAndMessagingRegressionTests(EstateVoiceTestCase):
         self.assertEqual(self.client.get(reverse("staff_dashboard")).status_code, 403)
         self.assertEqual(self.client.get(reverse("estate_join_requests")).status_code, 403)
 
-    def test_director_can_approve_resident_but_not_director_join_request(self):
+    def test_director_can_approve_resident_and_director_join_request(self):
         applicant = self.make_user("applicant", "applicant@example.com")
         resident_request = EstateMembership.objects.create(user=applicant, estate=self.estate)
         director_requester = self.make_user("director-request", "director-request@example.com")
@@ -695,8 +695,14 @@ class EstateAndMessagingRegressionTests(EstateVoiceTestCase):
         resident_request.refresh_from_db()
         self.assertEqual(resident_request.status, EstateMembership.Status.APPROVED)
 
-        forbidden = self.client.post(reverse("respond_estate_join_request", args=[director_request.pk, "approve"]))
-        self.assertEqual(forbidden.status_code, 403)
+        approved_director = self.client.post(reverse("respond_estate_join_request", args=[director_request.pk, "approve"]))
+        self.assertRedirects(approved_director, reverse("estate_join_requests"))
+        director_request.refresh_from_db()
+        self.assertEqual(director_request.status, EstateMembership.Status.APPROVED)
+        self.assertTrue(Notification.objects.filter(
+            title="Estate join request approved",
+            message__contains=self.director.username,
+        ).exists())
 
     def test_messages_require_an_accepted_connection_in_active_estate(self):
         self.activate_estate(self.resident)
