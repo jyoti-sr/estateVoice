@@ -365,6 +365,21 @@ class MessagingAndSharingNegativeRegressionTests(EstateVoiceTestCase):
         self.assertEqual(self.client.post(reverse("delete_community_issue", args=[issue.pk])).status_code, 403)
         self.assertTrue(CommunityIssue.objects.filter(pk=issue.pk).exists())
 
+    def test_changing_private_case_status_preserves_existing_assignee(self):
+        case = Complaint.objects.create(
+            estate=self.estate, raised_by=self.resident, category="Noise",
+            location="Block A", description="Assigned case", status="submitted",
+            assigned_to=self.director,
+        )
+        self.activate(self.director)
+        response = self.client.post(reverse("staff_case_detail", args=[case.pk]), {
+            "status": "in_progress", "message": "Starting work",
+            "assigned_to": str(self.director.pk), "assigned_to_service": "",
+        })
+        self.assertEqual(response.status_code, 302)
+        case.refresh_from_db()
+        self.assertEqual(case.assigned_to_id, self.director.pk)
+
     def test_message_drawer_does_not_auto_open_on_other_pages(self):
         self.accepted_connection()
         self.activate(self.resident)

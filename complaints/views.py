@@ -1001,6 +1001,9 @@ def staff_dashboard(request):
 def staff_all_records(request, section):
     if section == "cases":
         records = Complaint.objects.filter(estate=request.estate).select_related("raised_by", "assigned_to").order_by("-created_at")
+        selected_status = request.GET.get("status", "all")
+        if selected_status in {"submitted", "in_progress", "resolved", "closed"}:
+            records = records.filter(status=selected_status)
         start_date = parse_date(request.GET.get("start_date", ""))
         end_date = parse_date(request.GET.get("end_date", ""))
         if start_date:
@@ -1026,8 +1029,14 @@ def staff_all_records(request, section):
         template = "complaints/staff_all_community.html"
     else:
         raise Http404("Staff section not found")
+    total_records = records.count()
+    if section == "cases":
+        records = Paginator(records, 20).get_page(request.GET.get("page"))
     return render(request, template, {
         "records": records,
+        "page_obj": records if section == "cases" else None,
+        "total_records": total_records,
+        "selected_status": request.GET.get("status", "all"),
         "start_date": request.GET.get("start_date", ""),
         "end_date": request.GET.get("end_date", ""),
     })
@@ -1044,10 +1053,14 @@ def staff_case_detail(request, pk):
         if form.is_valid():
             previous_status = complaint.status
             previous_assignee_id = complaint.assigned_to_id
+            previous_service = complaint.assigned_to_service
             new_status = form.cleaned_data["status"]
             selected_assignee = form.cleaned_data["assigned_to"]
             service_assignee = form.cleaned_data["assigned_to_service"]
             new_assignee = form.cleaned_data["assigned_to"]
+            if not selected_assignee and not service_assignee:
+                new_assignee = complaint.assigned_to
+                service_assignee = complaint.assigned_to_service
             complaint.status = new_status
             complaint.assigned_to = new_assignee
             complaint.assigned_to_service = service_assignee
@@ -1067,8 +1080,14 @@ def staff_case_detail(request, pk):
                 activity.append(f"status changed to {complaint.get_status_display()}")
             if previous_assignee_id != complaint.assigned_to_id:
                 activity.append("assignment updated")
+            if previous_service != complaint.assigned_to_service:
+                activity.append("service assignment updated")
             if message:
                 activity.append("a new message was added")
+            if activity and not message:
+                message = "; ".join(activity).capitalize() + "."
+            if message and not ComplaintUpdate.objects.filter(complaint=complaint, message=message, created_at__gte=timezone.now() - timedelta(seconds=2)).exists():
+                ComplaintUpdate.objects.create(complaint=complaint, author=request.user, message=message, status=complaint.status)
             if activity:
                 Notification.objects.create(
                     recipient=complaint.raised_by,
