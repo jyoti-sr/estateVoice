@@ -705,6 +705,7 @@ def reopen_complaint(request, pk):
     complaint = get_object_or_404(Complaint, pk=pk, estate=request.estate, raised_by=request.user, status__in=[Status.RESOLVED, Status.CLOSED])
     complaint.status = Status.SUBMITTED
     complaint.save(update_fields=["status", "updated_at"])
+    ComplaintUpdate.objects.create(complaint=complaint, author=request.user, message="Resident reopened this case.", status=complaint.status)
     notify_estate_directors(request.estate, request.user, "Issue reopened", f"{complaint.reference} was reopened by {request.user.username}.", reverse("staff_case_detail", kwargs={"pk": complaint.pk}))
     messages.success(request, "Your private case was reopened.")
     return redirect("dashboard")
@@ -801,6 +802,7 @@ def reopen_community_issue(request, pk):
     issue.picked_at = None
     issue.assigned_to = None
     issue.save(update_fields=["status", "closed_at", "picked_at", "assigned_to", "updated_at"])
+    CommunityIssueUpdate.objects.create(issue=issue, author=request.user, message="Resident reopened this issue.", status=issue.status)
     notify_estate_directors(request.estate, request.user, "Issue reopened", f"{issue.title} was reopened by {request.user.username}.", f"{reverse('community_issues')}#issue-{issue.pk}")
     messages.success(request, "Your community issue was reopened.")
     return redirect("dashboard")
