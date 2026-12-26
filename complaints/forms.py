@@ -129,7 +129,7 @@ class StaffCaseUpdateForm(forms.Form):
             self.fields["assigned_to"].queryset = get_user_model().objects.filter(
                 estate_memberships__estate=estate,
                 estate_memberships__status="approved",
-                estate_memberships__role="director",
+                estate_memberships__role=EstateMembership.Role.DIRECTOR,
             ).distinct().order_by("username")
 
 
@@ -150,7 +150,7 @@ class StaffCommunityIssueUpdateForm(forms.Form):
         if estate:
             self.fields["assigned_to"].queryset = get_user_model().objects.filter(
                 estate_memberships__estate=estate, estate_memberships__status="approved",
-                estate_memberships__role="director",
+                estate_memberships__role=EstateMembership.Role.DIRECTOR,
             ).distinct().order_by("username")
 
 

@@ -1089,6 +1089,8 @@ def staff_case_detail(request, pk):
             if not selected_assignee and not service_assignee:
                 new_assignee = complaint.assigned_to
                 service_assignee = complaint.assigned_to_service
+            elif selected_assignee:
+                service_assignee = ""
             complaint.status = new_status
             complaint.assigned_to = new_assignee
             complaint.assigned_to_service = service_assignee
