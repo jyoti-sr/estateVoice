@@ -19,7 +19,7 @@
   <article class="card private">
     <p class="case-label">Private case</p>
     <h1>{{ complaint.reference }} — {{ complaint.category }}</h1>
-    <div class="case-meta"><span class="status">{{ complaint.get_status_display }}</span><span><strong>Location:</strong> {{ complaint.location }}</span>{% if complaint.assigned_to %}<span><strong>Assigned to:</strong> {{ complaint.assigned_to.username }}</span>{% endif %}{% if complaint.assigned_to_service %}<span><strong>Assigned to service:</strong> {{ complaint.assigned_to_service }}</span>{% endif %}</div>
+    <div class="case-meta"><span class="status">{{ complaint.get_status_display }}</span><span><strong>Location:</strong> {{ complaint.location }}</span>{% if complaint.assigned_to %}<span><strong>Assigned to:</strong> {{ complaint.assigned_to.username }}</span>{% endif %}</div>
     <p class="case-description">{{ complaint.description }}</p>
   </article>
 

@@ -799,8 +799,7 @@ def reopen_community_issue(request, pk):
     issue.closed_at = None
     issue.picked_at = None
     issue.assigned_to = None
-    issue.assigned_to_service = ""
-    issue.save(update_fields=["status", "closed_at", "picked_at", "assigned_to", "assigned_to_service", "updated_at"])
+    issue.save(update_fields=["status", "closed_at", "picked_at", "assigned_to", "updated_at"])
     messages.success(request, "Your community issue was reopened.")
     return redirect("dashboard")
 
@@ -1080,30 +1079,20 @@ def staff_case_detail(request, pk):
         if form.is_valid():
             previous_status = complaint.status
             previous_assignee_id = complaint.assigned_to_id
-            previous_service = complaint.assigned_to_service
             new_status = form.cleaned_data["status"]
             selected_assignee = form.cleaned_data["assigned_to"]
-            service_assignee = form.cleaned_data["assigned_to_service"]
             new_assignee = form.cleaned_data["assigned_to"]
-            if not selected_assignee and not service_assignee:
+            if not selected_assignee:
                 new_assignee = complaint.assigned_to
-                service_assignee = complaint.assigned_to_service
-            elif selected_assignee:
-                service_assignee = ""
             complaint.status = new_status
             complaint.assigned_to = new_assignee
-            complaint.assigned_to_service = service_assignee
-            if service_assignee:
-                complaint.assigned_to = None
-            complaint.save(update_fields=["status", "assigned_to", "assigned_to_service", "updated_at"])
+            complaint.save(update_fields=["status", "assigned_to", "updated_at"])
             message = form.cleaned_data["message"].strip()
             activity = []
             if previous_status != new_status:
                 activity.append(f"status changed to {complaint.get_status_display()}")
             if previous_assignee_id != complaint.assigned_to_id:
                 activity.append(f"assigned to {complaint.assigned_to.username}" if complaint.assigned_to else "assignment removed")
-            if previous_service != complaint.assigned_to_service:
-                activity.append(f"assigned to service {complaint.assigned_to_service}" if complaint.assigned_to_service else "service assignment removed")
             if message:
                 activity.append("a new message was added")
             activity_text = "; ".join(activity).capitalize() + "." if activity else ""
@@ -1122,7 +1111,7 @@ def staff_case_detail(request, pk):
             messages.success(request, "Case assignment and status were updated.")
             return redirect("staff_case_detail", pk=complaint.pk)
     else:
-        form = StaffCaseUpdateForm(initial={"status": complaint.status, "assigned_to": complaint.assigned_to, "assigned_to_service": complaint.assigned_to_service}, estate=request.estate)
+        form = StaffCaseUpdateForm(initial={"status": complaint.status, "assigned_to": complaint.assigned_to}, estate=request.estate)
     return render(request, "complaints/staff_case_detail.html", {"complaint": complaint, "form": form})
 
 
@@ -1144,27 +1133,20 @@ def staff_community_issue_detail(request, pk):
         if form.is_valid():
             new_status = form.cleaned_data["status"]
             selected_assignee = form.cleaned_data["assigned_to"]
-            service_assignee = form.cleaned_data["assigned_to_service"]
-            if not selected_assignee and not service_assignee:
+            if not selected_assignee:
                 selected_assignee = issue.assigned_to
-                service_assignee = issue.assigned_to_service
-            elif selected_assignee:
-                service_assignee = ""
             picked_now = issue.picked_at is None and new_status in {"in_progress", "awaiting_resident", "escalated", "resolved", "closed"}
             if picked_now:
                 issue.picked_at = timezone.now()
                 issue.assigned_to = selected_assignee or request.user
             elif selected_assignee:
                 issue.assigned_to = selected_assignee
-            issue.assigned_to_service = service_assignee
-            if service_assignee:
-                issue.assigned_to = None
             if new_status in {"resolved", "closed"} and issue.closed_at is None:
                 issue.closed_at = timezone.now()
             elif new_status not in {"resolved", "closed"}:
                 issue.closed_at = None
             issue.status = new_status
-            issue.save(update_fields=["status", "assigned_to", "assigned_to_service", "picked_at", "closed_at", "updated_at"])
+            issue.save(update_fields=["status", "assigned_to", "picked_at", "closed_at", "updated_at"])
             update_message = form.cleaned_data["message"].strip()
             if not update_message:
                 update_message = f"Status updated to {issue.get_status_display()}."
@@ -1180,7 +1162,7 @@ def staff_community_issue_detail(request, pk):
             messages.success(request, "Community issue status was updated.")
             return redirect("staff_community_issue_detail", pk=issue.pk)
     else:
-        form = StaffCommunityIssueUpdateForm(initial={"status": issue.status, "assigned_to": issue.assigned_to_id, "assigned_to_service": issue.assigned_to_service}, estate=request.estate)
+        form = StaffCommunityIssueUpdateForm(initial={"status": issue.status, "assigned_to": issue.assigned_to_id}, estate=request.estate)
     return render(request, "complaints/staff_community_issue_detail.html", {"issue": issue, "form": form})
 
 

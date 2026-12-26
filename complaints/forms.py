@@ -119,7 +119,6 @@ class StaffCaseUpdateForm(forms.Form):
         (Status.CLOSED, "Closed"),
     ])
     assigned_to = forms.ModelChoiceField(queryset=get_user_model().objects.none(), required=False, empty_label="Unassigned")
-    assigned_to_service = forms.ChoiceField(choices=[("", "No service"), ("APCOA Ireland", "APCOA Ireland"), ("Landscaper", "Landscaper")], required=False)
     message = forms.CharField(required=True, widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Write a required update visible to the resident."}))
 
     def __init__(self, *args, **kwargs):
@@ -141,7 +140,6 @@ class StaffCommunityIssueUpdateForm(forms.Form):
         (Status.CLOSED, "Closed"),
     ])
     assigned_to = forms.ModelChoiceField(queryset=get_user_model().objects.none(), required=False, empty_label="Unassigned")
-    assigned_to_service = forms.ChoiceField(choices=[("", "No service"), ("APCOA Ireland", "APCOA Ireland"), ("Landscaper", "Landscaper")], required=False)
     message = forms.CharField(required=True, widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Write a required update visible to every resident."}))
 
     def __init__(self, *args, **kwargs):
