@@ -380,6 +380,24 @@ class MessagingAndSharingNegativeRegressionTests(EstateVoiceTestCase):
         case.refresh_from_db()
         self.assertEqual(case.assigned_to_id, self.director.pk)
 
+    def test_private_status_assignment_change_is_logged_and_notifies_owner(self):
+        case = Complaint.objects.create(
+            estate=self.estate, raised_by=self.resident, category="Noise",
+            location="Block A", description="Assignment log", status="submitted",
+        )
+        self.activate(self.director)
+        response = self.client.post(reverse("staff_case_detail", args=[case.pk]), {
+            "status": "resolved", "assigned_to": str(self.director.pk),
+            "assigned_to_service": "", "message": "Resolved by Director",
+        })
+        self.assertEqual(response.status_code, 302)
+        case.refresh_from_db()
+        self.assertEqual(case.assigned_to_id, self.director.pk)
+        update = case.updates.latest("created_at")
+        self.assertIn("status changed to Resolved", update.message)
+        self.assertIn("assigned to director", update.message.lower())
+        self.assertTrue(Notification.objects.filter(recipient=self.resident, title="Director updated your issue").exists())
+
     def test_message_drawer_does_not_auto_open_on_other_pages(self):
         self.accepted_connection()
         self.activate(self.resident)

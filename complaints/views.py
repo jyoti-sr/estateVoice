@@ -1096,13 +1096,6 @@ def staff_case_detail(request, pk):
                 complaint.assigned_to = None
             complaint.save(update_fields=["status", "assigned_to", "assigned_to_service", "updated_at"])
             message = form.cleaned_data["message"].strip()
-            if message:
-                ComplaintUpdate.objects.create(
-                    complaint=complaint,
-                    author=request.user,
-                    message=message,
-                    status=complaint.status,
-                )
             activity = []
             if previous_status != new_status:
                 activity.append(f"status changed to {complaint.get_status_display()}")
@@ -1112,10 +1105,10 @@ def staff_case_detail(request, pk):
                 activity.append(f"assigned to service {complaint.assigned_to_service}" if complaint.assigned_to_service else "service assignment removed")
             if message:
                 activity.append("a new message was added")
-            if activity and not message:
-                message = "; ".join(activity).capitalize() + "."
-            if message and not ComplaintUpdate.objects.filter(complaint=complaint, message=message, created_at__gte=timezone.now() - timedelta(seconds=2)).exists():
-                ComplaintUpdate.objects.create(complaint=complaint, author=request.user, message=message, status=complaint.status)
+            activity_text = "; ".join(activity).capitalize() + "." if activity else ""
+            log_message = f"{activity_text} {message}".strip() if message else activity_text
+            if log_message:
+                ComplaintUpdate.objects.create(complaint=complaint, author=request.user, message=log_message, status=complaint.status)
             if activity:
                 Notification.objects.create(
                     recipient=complaint.raised_by,
