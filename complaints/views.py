@@ -1071,6 +1071,8 @@ def staff_all_records(request, section):
 @staff_required
 def staff_case_detail(request, pk):
     complaint = get_object_or_404(Complaint.objects.select_related("raised_by", "assigned_to").prefetch_related("updates__author"), pk=pk, estate=request.estate)
+    if complaint.status == Status.CLOSED and request.method == "POST":
+        return HttpResponseForbidden("Closed cases cannot be edited.")
     is_dgm_only = request.user.groups.filter(name="DGM").exists() and not request.user.groups.filter(name="Director").exists() and not request.user.is_staff
     if is_dgm_only and complaint.status != "escalated" and complaint.assigned_to_id != request.user.id:
         raise Http404("Case not found")
@@ -1093,10 +1095,8 @@ def staff_case_detail(request, pk):
                 activity.append(f"status changed to {complaint.get_status_display()}")
             if previous_assignee_id != complaint.assigned_to_id:
                 activity.append(f"assigned to {complaint.assigned_to.username}" if complaint.assigned_to else "assignment removed")
-            if message:
-                activity.append("a new message was added")
             activity_text = "; ".join(activity).capitalize() + "." if activity else ""
-            log_message = f"{activity_text} {message}".strip() if message else activity_text
+            log_message = f"{activity_text}\nDirector comment: {message}".strip() if message else activity_text
             if log_message:
                 ComplaintUpdate.objects.create(complaint=complaint, author=request.user, message=log_message, status=complaint.status)
             if activity:
@@ -1112,7 +1112,7 @@ def staff_case_detail(request, pk):
             return redirect("staff_case_detail", pk=complaint.pk)
     else:
         form = StaffCaseUpdateForm(initial={"status": complaint.status, "assigned_to": complaint.assigned_to}, estate=request.estate)
-    return render(request, "complaints/staff_case_detail.html", {"complaint": complaint, "form": form})
+    return render(request, "complaints/staff_case_detail.html", {"complaint": complaint, "form": form, "is_closed": complaint.status == Status.CLOSED})
 
 
 @estate_required

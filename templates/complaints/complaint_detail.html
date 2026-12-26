@@ -27,7 +27,7 @@
   {% for update in complaint.updates.all %}
     <article class="card case-update">
       <div class="case-update-header"><strong>{{ update.author.username }}</strong><span>· {{ update.created_at|date:'d M Y, H:i' }}</span>{% if update.status %}<span class="status">{{ update.get_status_display }}</span>{% endif %}</div>
-      <p>{{ update.message }}</p>
+      <p>{{ update.message|linebreaksbr }}</p>
     </article>
   {% empty %}
     <p>No updates yet. A Director will update this private case.</p>
