@@ -320,7 +320,7 @@ def registration_email_request(request):
     form = RegistrationEmailRequestForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         email = form.cleaned_data["email"]
-        if rate_limited(request, "registration-email-request", email, limit=3, window_minutes=15):
+        if rate_limited(request, "registration-email-request", email, limit=5, window_minutes=15):
             form.add_error("email", "Too many verification-code requests. Please try again in 15 minutes.")
         elif get_user_model().objects.filter(email__iexact=email).exists():
             form.add_error("email", "An account already exists for this email address.")
