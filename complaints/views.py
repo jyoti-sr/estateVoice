@@ -704,8 +704,7 @@ def delete_complaint(request, pk):
 def reopen_complaint(request, pk):
     complaint = get_object_or_404(Complaint, pk=pk, estate=request.estate, raised_by=request.user, status="closed")
     complaint.status = Status.SUBMITTED
-    complaint.closed_at = None
-    complaint.save(update_fields=["status", "closed_at", "updated_at"])
+    complaint.save(update_fields=["status", "updated_at"])
     messages.success(request, "Your private case was reopened.")
     return redirect("dashboard")
 
