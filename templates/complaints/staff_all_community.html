@@ -21,6 +21,7 @@
     <button>Filter</button>
     {% if start_date or end_date or selected_status != 'all' %}<a href="{% url 'staff_all_records' 'community' %}">Clear</a>{% endif %}
   </form>
+  <p><strong>{{ total_records }}</strong> community post{{ total_records|pluralize }}</p>
   <section class="card">
     {% for issue in records %}
       <div class="all-row">
