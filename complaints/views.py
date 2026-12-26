@@ -1107,9 +1107,9 @@ def staff_case_detail(request, pk):
             if previous_status != new_status:
                 activity.append(f"status changed to {complaint.get_status_display()}")
             if previous_assignee_id != complaint.assigned_to_id:
-                activity.append("assignment updated")
+                activity.append(f"assigned to {complaint.assigned_to.username}" if complaint.assigned_to else "assignment removed")
             if previous_service != complaint.assigned_to_service:
-                activity.append("service assignment updated")
+                activity.append(f"assigned to service {complaint.assigned_to_service}" if complaint.assigned_to_service else "service assignment removed")
             if message:
                 activity.append("a new message was added")
             if activity and not message:
