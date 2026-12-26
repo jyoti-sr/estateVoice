@@ -398,6 +398,36 @@ class MessagingAndSharingNegativeRegressionTests(EstateVoiceTestCase):
         self.assertIn("assigned to director", update.message.lower())
         self.assertTrue(Notification.objects.filter(recipient=self.resident, title="Director updated your issue").exists())
 
+    def test_private_status_change_preserves_service_assignment(self):
+        case = Complaint.objects.create(
+            estate=self.estate, raised_by=self.resident, category="Parking",
+            location="Block A", description="Service assignment", status="submitted",
+            assigned_to_service="APCOA Ireland",
+        )
+        self.activate(self.director)
+        response = self.client.post(reverse("staff_case_detail", args=[case.pk]), {
+            "status": "resolved", "assigned_to": "", "assigned_to_service": "", "message": "Resolved",
+        })
+        self.assertEqual(response.status_code, 302)
+        case.refresh_from_db()
+        self.assertEqual(case.assigned_to_service, "APCOA Ireland")
+        self.assertIsNone(case.assigned_to_id)
+
+    def test_community_status_change_preserves_service_assignment(self):
+        issue = CommunityIssue.objects.create(
+            estate=self.estate, raised_by=self.resident, title="Service issue",
+            area="Block A", summary="Service assignment", published=True,
+            status="submitted", assigned_to_service="Landscaper",
+        )
+        self.activate(self.director)
+        response = self.client.post(reverse("staff_community_issue_detail", args=[issue.pk]), {
+            "status": "resolved", "assigned_to": "", "assigned_to_service": "", "message": "Resolved",
+        })
+        self.assertEqual(response.status_code, 302)
+        issue.refresh_from_db()
+        self.assertEqual(issue.assigned_to_service, "Landscaper")
+        self.assertIsNone(issue.assigned_to_id)
+
     def test_message_drawer_does_not_auto_open_on_other_pages(self):
         self.accepted_connection()
         self.activate(self.resident)

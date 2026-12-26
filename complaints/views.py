@@ -1145,6 +1145,11 @@ def staff_community_issue_detail(request, pk):
             new_status = form.cleaned_data["status"]
             selected_assignee = form.cleaned_data["assigned_to"]
             service_assignee = form.cleaned_data["assigned_to_service"]
+            if not selected_assignee and not service_assignee:
+                selected_assignee = issue.assigned_to
+                service_assignee = issue.assigned_to_service
+            elif selected_assignee:
+                service_assignee = ""
             picked_now = issue.picked_at is None and new_status in {"in_progress", "awaiting_resident", "escalated", "resolved", "closed"}
             if picked_now:
                 issue.picked_at = timezone.now()
